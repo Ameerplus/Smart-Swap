@@ -560,8 +560,10 @@ class Controller(NSObject):
         def job():
             try:
                 result = signin.sign_in(keychain.default_keychain(), run=signin.quiet_runner)
-                verb = "Added" if result.created else "Updated"
-                message = f"{verb} account {result.account.label}."
+                if result.created:
+                    message = f"Added account {result.account.label}. Click it to switch."
+                else:
+                    message = f"Updated account {result.account.label}."
             except EXPECTED_ERRORS as error:
                 message = f"{error} Try again, or run `smartswap login` in Terminal."
             except Exception as error:  # never show details that may hold a secret

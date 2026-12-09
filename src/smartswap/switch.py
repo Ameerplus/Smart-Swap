@@ -63,6 +63,7 @@ def _save_live(keychain: Keychain, accounts: AccountStore, live: LiveLogin, name
             "so the current login cannot be saved. Nothing was changed."
         )
     account, created = accounts.upsert(block, name)
+    account.plan = store.plan_label(live.oauth) or account.plan
     store.save_login(keychain, account.uuid, live.oauth)
     accounts.save()
     return SaveResult(account, created)
@@ -75,6 +76,7 @@ def add_login(keychain: Keychain, oauth_account: dict, oauth: dict, name: str | 
     with switch_lock():
         accounts = AccountStore.load()
         account, created = accounts.upsert(oauth_account, name)
+        account.plan = store.plan_label(oauth) or account.plan
         store.save_login(keychain, account.uuid, oauth)
         accounts.save()
         return SaveResult(account, created)
@@ -180,6 +182,18 @@ def renumber(key: str, number: int) -> tuple[Account, Account | None]:
         accounts.accounts.sort(key=lambda a: a.number)
         accounts.save()
         return account, other
+
+
+def fill_missing_plans(keychain: Keychain) -> None:
+    """Give accounts saved before plans were recorded their plan name."""
+    if all(a.plan for a in AccountStore.load().accounts):
+        return
+    with switch_lock():
+        accounts = AccountStore.load()
+        for account in accounts.accounts:
+            if not account.plan:
+                account.plan = store.plan_label(store.load_login(keychain, account.uuid) or {})
+        accounts.save()
 
 
 def set_disabled(uuid: str, disabled: bool) -> Account:

@@ -43,6 +43,8 @@ class Account:
     limit: int | None = None
     # Higher goes first when choosing an account; default 0.
     priority: int = 0
+    # The plan shown in the menu, for example "Team" or "Max 5x".
+    plan: str = ""
 
     def limit_or(self, default: float) -> float:
         return default if self.limit is None else self.limit
@@ -52,6 +54,29 @@ class Account:
         """How messages refer to the account, for example `2 (work, me@example.com)`."""
         parts = [p for p in (self.name, self.email) if p]
         return f"{self.number} ({', '.join(parts)})" if parts else str(self.number)
+
+
+def plan_label(oauth: dict[str, Any]) -> str:
+    """A short plan name from a saved login, for example "Team" or "Max 5x"."""
+    kind = str(oauth.get("subscriptionType") or "").lower()
+    tier = str(oauth.get("rateLimitTier") or "").lower()
+    if kind == "max":
+        for size in ("20x", "5x"):
+            if size in tier:
+                return f"Max {size}"
+        return "Max"
+    return {"team": "Team", "enterprise": "Enterprise", "pro": "Pro", "free": "Free"}.get(kind, "")
+
+
+def display_title(account: "Account") -> str:
+    """The card title: the short name, else the organisation, but "Personal"
+    for the organisation Anthropic names after the person's email."""
+    if account.name:
+        return account.name
+    org = account.org_name
+    if not org or org.endswith("'s Organization") or org.endswith("’s Organization"):
+        return "Personal"
+    return org
 
 
 def details_from_oauth_account(block: dict[str, Any]) -> dict[str, str]:

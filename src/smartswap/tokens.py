@@ -41,4 +41,7 @@ def add_token(keychain: Keychain, token: str, email: str | None = None, name: st
         "subscriptionType": None,
         "rateLimitTier": None,
     }
-    return switch.add_login(keychain, block, oauth, name)
+    result = switch.add_login(keychain, block, oauth, name)
+    switch.change_account(str(result.account.number), lambda a: setattr(a, "plan", "Setup token"))
+    result.account.plan = "Setup token"
+    return result

@@ -86,3 +86,16 @@ def test_label():
     accounts = AccountStore()
     a, _ = accounts.upsert(ACCOUNT_A, "work")
     assert a.label == "1 (work, alice@example.com)"
+
+
+def test_plan_label_and_display_title():
+    from smartswap.store import Account, display_title, plan_label
+
+    assert plan_label({"subscriptionType": "team", "rateLimitTier": "default_claude_max_5x"}) == "Team"
+    assert plan_label({"subscriptionType": "max", "rateLimitTier": "default_claude_max_5x"}) == "Max 5x"
+    assert plan_label({"subscriptionType": "max", "rateLimitTier": "default_claude_max_20x"}) == "Max 20x"
+    assert plan_label({"subscriptionType": "pro"}) == "Pro" and plan_label({}) == ""
+    assert display_title(Account(1, "u", "a@b.c", "Acme")) == "Acme"
+    assert display_title(Account(1, "u", "a@b.c", "a@b.c's Organization")) == "Personal"
+    assert display_title(Account(1, "u", "a@b.c", "Acme", name="work")) == "work"
+    assert display_title(Account(1, "u", "a@b.c")) == "Personal"

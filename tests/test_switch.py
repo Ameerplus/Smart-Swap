@@ -228,3 +228,13 @@ def test_auto_save_leaves_out_an_account_removed_on_purpose(kc, claude_home):
 
 def test_auto_save_does_nothing_when_signed_out(kc):
     assert switch.auto_save_active(kc) is None
+
+
+def test_plans_are_recorded_and_filled_in(kc, claude_home):
+    result = switch.save_current(kc)
+    assert result.account.plan == "Max 20x"  # oauth_for(): max, default_claude_max_20x
+    accounts = AccountStore.load()
+    accounts.accounts[0].plan = ""
+    accounts.save()
+    switch.fill_missing_plans(kc)
+    assert AccountStore.load().accounts[0].plan == "Max 20x"

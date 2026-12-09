@@ -10,8 +10,12 @@ temporary Keychain item and folder. The active login is never read or written.
 
 import json
 import os
+import pty
+import re
+import select
 import shutil
 import subprocess
+import time
 import uuid as uuidlib
 from collections.abc import Callable
 from pathlib import Path
@@ -22,6 +26,47 @@ from .claude_login import LoginError, service_for
 from .keychain import Keychain
 
 Runner = Callable[..., subprocess.CompletedProcess]
+
+QUIET_TIMEOUT_SECONDS = 10 * 60
+_URL = re.compile(rb"https://[^\s\x1b\x07]+")
+
+
+def quiet_runner(command: list[str], env: dict, timeout: float = QUIET_TIMEOUT_SECONDS, opener=None) -> subprocess.CompletedProcess:
+    """Run Claude Code's sign-in with no window: give it a terminal of its own
+    that nobody types into. It opens the browser itself; if it says the
+    browser did not open, open the sign-in link it shows. Stops after `timeout`."""
+    master, slave = pty.openpty()
+    try:
+        proc = subprocess.Popen(command, env=env, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
+    finally:
+        os.close(slave)
+    seen = bytearray()
+    opened = False
+    deadline = time.monotonic() + timeout
+    try:
+        while proc.poll() is None and time.monotonic() < deadline:
+            ready, _, _ = select.select([master], [], [], 0.5)
+            if not ready:
+                continue
+            try:
+                chunk = os.read(master, 4096)
+            except OSError:
+                break
+            seen += chunk
+            if not opened and b"Browser didn't open" in seen:
+                match = _URL.search(bytes(seen[seen.find(b"Browser didn't open"):]))
+                if match:
+                    (opener or (lambda url: subprocess.run(["open", url], capture_output=True)))(match.group().decode())
+                    opened = True
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    finally:
+        os.close(master)
+    return subprocess.CompletedProcess(command, proc.returncode if proc.returncode is not None else 1)
 
 
 def login_command(email: str | None, sso: bool) -> list[str]:

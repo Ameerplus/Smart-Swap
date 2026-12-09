@@ -74,3 +74,28 @@ def test_missing_account_details(claude_home, kc):
     with pytest.raises(LoginError, match="which account"):
         signin.sign_in(kc, run=run)
     assert all(not svc.startswith(f"{LIVE_SERVICE}-") for svc, _ in kc.items)
+
+
+def test_quiet_runner_opens_the_link_when_the_browser_did_not_open(tmp_path):
+    import sys
+
+    script = tmp_path / "fake_claude.py"
+    script.write_text(
+        "import sys, time\n"
+        "print('Opening browser to sign in…')\n"
+        "print(\"Browser didn't open? Use the URL below to sign in\")\n"
+        "print('https://claude.example/oauth?x=1')\n"
+        "sys.stdout.flush(); time.sleep(0.3)\n"
+    )
+    opened = []
+    result = signin.quiet_runner([sys.executable, str(script)], env={}, timeout=10, opener=opened.append)
+    assert result.returncode == 0 and opened == ["https://claude.example/oauth?x=1"]
+
+
+def test_quiet_runner_stops_after_the_timeout(tmp_path):
+    import sys
+    import time
+
+    started = time.monotonic()
+    result = signin.quiet_runner([sys.executable, "-c", "import time; time.sleep(30)"], env={}, timeout=1, opener=print)
+    assert result.returncode != 0 and time.monotonic() - started < 10

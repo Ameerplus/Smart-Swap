@@ -57,7 +57,7 @@ from AppKit import (
 from Foundation import NSObject, NSTimer
 from PyObjCTools import AppHelper
 
-from . import choose, history, keychain, login_item, menu_model, overview, paths, switch
+from . import choose, history, keychain, login_item, menu_model, overview, paths, signin, switch
 from .cli import EXPECTED_ERRORS
 from .settings import LIMIT_CHOICES, REFRESH_CHOICES, TITLE_BOTH, TITLE_NONE, TITLE_SESSION, TITLE_WEEKLY, Settings
 from .store import AccountStore
@@ -317,6 +317,7 @@ class Controller(NSObject):
         self.menu_open = False
         self.rebuild_waiting = False
         self.pending = 0
+        self.signing_in = False
         self.settings = Settings.load()
         self.refresh_timer = None
         self.worker = Worker(self.deliver)
@@ -549,7 +550,36 @@ class Controller(NSObject):
         self.rebuild_when_closed()
 
     def signIn_(self, sender):
-        self.in_terminal("login", "Finish the sign-in in Terminal. The account appears here after it.")
+        """Run Claude Code's sign-in out of sight; the browser opens for it."""
+        if self.signing_in:
+            return
+        self.signing_in = True
+        self.message = "Sign in in the browser window that opened…"
+        self.rebuild_when_closed()
+
+        def job():
+            try:
+                result = signin.sign_in(keychain.default_keychain(), run=signin.quiet_runner)
+                verb = "Added" if result.created else "Updated"
+                message = f"{verb} account {result.account.label}."
+            except EXPECTED_ERRORS as error:
+                message = f"{error} Try again, or run `smartswap login` in Terminal."
+            except Exception as error:  # never show details that may hold a secret
+                message = f"The sign-in did not work ({type(error).__name__}). Run `smartswap login` in Terminal."
+            AppHelper.callAfter(self.signed_in, message)
+
+        threading.Thread(target=job, name="smartswap-sign-in", daemon=True).start()
+
+    @objc.python_method
+    def signed_in(self, message: str):
+        self.signing_in = False
+
+        def refresh_and_report() -> dict:
+            result = _refresh_job()
+            result.setdefault("message", message)
+            return result
+
+        self.run_job(refresh_and_report, message)
 
     def addToken_(self, sender):
         self.in_terminal("add-token", "Paste the setup token in Terminal. The account appears here after it.")

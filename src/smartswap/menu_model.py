@@ -12,6 +12,7 @@ from datetime import datetime
 
 from .display_time import duration
 from .overview import AccountUsage
+from .store import display_title
 from .settings import TITLE_BOTH, TITLE_SESSION, TITLE_WEEKLY
 from .usage import FIVE_HOUR, WEEKLY, Usage, Window
 
@@ -80,6 +81,10 @@ class Meter:
     reset: str
 
 
+# Avatar colours: distinct in lightness as well as hue, white text readable on each.
+AVATAR_COLOURS = ("#1f6feb", "#0f8a6a", "#8a3ffc", "#c2410c", "#be185d", "#475569")
+
+
 @dataclass
 class Block:
     uuid: str
@@ -89,6 +94,26 @@ class Block:
     in_run: bool = False
     meters: list[Meter] = field(default_factory=list)
     message: str | None = None
+    title: str = ""
+    subtitle: str = ""
+    initial: str = ""
+    colour: str = AVATAR_COLOURS[0]
+    badge: str = ""
+
+
+def avatar_colour(number: int) -> str:
+    """Account 1 gets the first colour, and so on, so colours stay put."""
+    return AVATAR_COLOURS[(max(number, 1) - 1) % len(AVATAR_COLOURS)]
+
+
+def badge(active: bool, disabled: bool, in_run: bool) -> str:
+    if active:
+        return "Active"
+    if in_run:
+        return "In a terminal"
+    if disabled:
+        return "Disabled"
+    return "Switch"
 
 
 def heading(item: AccountUsage) -> str:
@@ -99,12 +124,19 @@ def heading(item: AccountUsage) -> str:
 
 
 def block(item: AccountUsage, now: datetime) -> Block:
+    account = item.account
+    title = display_title(account)
     result = Block(
-        uuid=item.account.uuid,
+        uuid=account.uuid,
         heading=heading(item),
         active=item.active,
-        disabled=item.account.disabled,
+        disabled=account.disabled,
         in_run=item.in_run,
+        title=title,
+        subtitle=" · ".join(p for p in (account.email, account.plan) if p),
+        initial=(title[:1] or str(account.number)).upper(),
+        colour=avatar_colour(account.number),
+        badge=badge(item.active, account.disabled, item.in_run),
     )
     if item.usage is None:
         result.message = item.error or "Usage unknown."
@@ -167,3 +199,15 @@ def title_name(account) -> str:
     if account is None:
         return ""
     return account.name or account.email.split("@")[0]
+
+
+def updated_text(seconds_ago: float | None) -> str:
+    """For the menu header, for example `Updated 3 min ago`."""
+    if seconds_ago is None:
+        return "Reading usage…"
+    minutes = int(seconds_ago // 60)
+    if minutes < 1:
+        return "Updated just now"
+    if minutes < 60:
+        return f"Updated {minutes} min ago"
+    return f"Updated {duration(seconds_ago)} ago"

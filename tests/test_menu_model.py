@@ -124,3 +124,28 @@ def test_waiting_figures_say_how_old_they_are():
 
     item = AccountUsage(Account(1, "u"), True, usage(10, 10, 10), None, False, _time.time() - 240, True)
     assert mm.block(item, NOW).message.startswith("Figures from 4m ago.")
+
+
+def test_card_details():
+    account = Account(2, "uuid-2", "you@home.example", "you@home.example's Organization", plan="Max 5x")
+    block = mm.block(AccountUsage(account, False, usage(1, 1, 1)), NOW)
+    assert (block.title, block.subtitle, block.initial) == ("Personal", "you@home.example · Max 5x", "P")
+    assert block.colour == mm.AVATAR_COLOURS[1] and block.badge == "Switch"
+    named = Account(7, "u", "a@b.c", "Acme", "work", plan="Team")
+    block = mm.block(AccountUsage(named, True, usage(1, 1, 1)), NOW)
+    assert (block.title, block.initial, block.badge) == ("work", "W", "Active")
+    assert block.colour == mm.AVATAR_COLOURS[0]
+
+
+def test_badges():
+    assert mm.badge(True, True, True) == "Active"
+    assert mm.badge(False, True, True) == "In a terminal"
+    assert mm.badge(False, True, False) == "Disabled"
+    assert mm.badge(False, False, False) == "Switch"
+
+
+def test_updated_text():
+    assert mm.updated_text(None) == "Reading usage…"
+    assert mm.updated_text(20) == "Updated just now"
+    assert mm.updated_text(185) == "Updated 3 min ago"
+    assert mm.updated_text(2 * 3600) == "Updated 2h 0m ago"

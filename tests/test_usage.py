@@ -8,21 +8,22 @@ from conftest import SECRET_MARK, oauth_for
 from smartswap import usage
 from smartswap.usage import BETA_HEADER, USAGE_URL, Usage, UsageError, Window, parse_usage
 
-# Shape measured on 2026-12-09 (Claude Code 2.1.332); values made up.
+# Shape measured on 2026-12-09 (Claude Code 2.1.332); values made up. Reset times are far in
+# the future so the windows always count as live, whatever day the tests run.
 SAMPLE = {
-    "five_hour": {"utilization": 14.0, "utilization_precise": 13.4, "resets_at": "2026-12-09T15:00:00.436780+00:00",
+    "five_hour": {"utilization": 14.0, "utilization_precise": 13.4, "resets_at": "2099-12-09T15:00:00.436780+00:00",
                   "limit_dollars": None, "used_dollars": None, "remaining_dollars": None, "locked_reason": None},
-    "seven_day": {"utilization": 33.0, "utilization_precise": 32.7, "resets_at": "2026-12-10T06:00:00.436800+00:00",
+    "seven_day": {"utilization": 33.0, "utilization_precise": 32.7, "resets_at": "2099-12-10T06:00:00.436800+00:00",
                   "limit_dollars": None, "used_dollars": None, "remaining_dollars": None, "locked_reason": None},
     "seven_day_opus": None,
     "seven_day_sonnet": None,
     "extra_usage": {"is_enabled": True, "monthly_limit": 0, "used_credits": 0.0, "utilization": None},
     "limits": [
-        {"kind": "k1", "group": "g1", "percent": 14, "severity": "s", "resets_at": "2026-12-09T15:00:00.436780+00:00",
+        {"kind": "k1", "group": "g1", "percent": 14, "severity": "s", "resets_at": "2099-12-09T15:00:00.436780+00:00",
          "scope": None, "is_active": False, "percent_precise": 13.4},
-        {"kind": "k2", "group": "g2", "percent": 33, "severity": "s", "resets_at": "2026-12-10T06:00:00.436800+00:00",
+        {"kind": "k2", "group": "g2", "percent": 33, "severity": "s", "resets_at": "2099-12-10T06:00:00.436800+00:00",
          "scope": None, "is_active": True, "percent_precise": 32.7},
-        {"kind": "k3", "group": "g2", "percent": 27, "severity": "s", "resets_at": "2026-12-10T06:00:00.436970+00:00",
+        {"kind": "k3", "group": "g2", "percent": 27, "severity": "s", "resets_at": "2099-12-10T06:00:00.436970+00:00",
          "scope": {"model": {"id": None, "display_name": "Fable"}, "surface": None},
          "is_active": False, "percent_precise": 26.9},
     ],
@@ -34,7 +35,7 @@ NOW = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
 def test_parse_measured_shape():
     result = parse_usage(SAMPLE)
     assert [(w.label, w.percent) for w in result.windows] == [("5-hour", 14.0), ("Weekly", 33.0), ("Fable", 27.0)]
-    assert result.windows[0].resets_at == datetime(2026, 12, 9, 15, 0, 0, 436780, tzinfo=timezone.utc)
+    assert result.windows[0].resets_at == datetime(2099, 12, 9, 15, 0, 0, 436780, tzinfo=timezone.utc)
 
 
 def test_parse_tolerates_missing_and_null_parts():

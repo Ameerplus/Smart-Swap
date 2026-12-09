@@ -328,6 +328,30 @@ def cmd_unmap(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_desktop(args: argparse.Namespace) -> int:
+    from . import desktop
+
+    accounts = AccountStore.load().accounts
+    if args.account is None:
+        for account in accounts:
+            if desktop.profile_for(account.uuid).exists():
+                state = "open" if desktop.is_open(account.uuid) else "closed"
+                print(f"  {account.label}: Claude Desktop window {state}")
+        if not any(desktop.profile_for(a.uuid).exists() for a in accounts):
+            print("No Claude Desktop windows yet. Use `smartswap desktop <account>`.")
+        return 0
+    account = AccountStore.load().find(args.account)
+    try:
+        first = desktop.open_for(account)
+    except FileNotFoundError as error:
+        raise StoreError(str(error)) from None
+    if first:
+        print(f"Opened Claude Desktop for account {account.label}. Sign in to {account.email or 'that account'} there once.")
+    else:
+        print(f"Opened Claude Desktop for account {account.label}.")
+    return 0
+
+
 def cmd_watch(args: argparse.Namespace) -> int:
     from . import watch
 
@@ -560,6 +584,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_config)
 
     sub.add_parser("watch", help="a live view of every account in the terminal").set_defaults(func=cmd_watch)
+
+    p = sub.add_parser("desktop", help="open a Claude Desktop window for an account, or list them")
+    p.add_argument("account", nargs="?", help="account number or name")
+    p.set_defaults(func=cmd_desktop)
 
     p = sub.add_parser("tokens", help="tokens sent and received per prompt on this Mac")
     p.add_argument("--hours", type=float, default=24, help="how far back to look (default 24)")

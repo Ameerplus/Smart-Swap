@@ -23,6 +23,10 @@ OUT = "out"
 LOW_FROM = 70
 OUT_FROM = 90
 
+# Figures read less than this long ago are shown without a note, even while
+# Smart-Swap waits for Anthropic: they are still close enough.
+STALE_NOTE_SECONDS = 300
+
 
 def level(percent: float) -> str:
     if percent >= OUT_FROM:
@@ -146,8 +150,9 @@ def block(item: AccountUsage, now: datetime) -> Block:
     if not item.usage.windows:
         result.message = "No usage reported yet."
         return result
-    if item.waiting and item.read_at is not None:
-        result.message = f"Figures from {ago_text(time.time() - item.read_at)}. Anthropic asked to read usage less often."
+    age = None if item.read_at is None else time.time() - item.read_at
+    if item.waiting and age is not None and age >= STALE_NOTE_SECONDS:
+        result.message = f"Last read {ago_text(age)}."
     previous_reset = None
     for window in item.usage.windows:
         live = window.is_live(now)
@@ -217,3 +222,13 @@ def updated_text(seconds_ago: float | None) -> str:
     if minutes < 60:
         return f"Updated {minutes} min ago"
     return f"Updated {duration(seconds_ago)} ago"
+
+
+SHORT_LABELS = {"5-hour": "5h", "Weekly": "Week"}
+
+
+def figures_line(block: Block) -> str:
+    """For the Compact style: `5h 32% · Week 20% · Fable 7%`, or the message."""
+    if not block.meters:
+        return block.message or ""
+    return " · ".join(f"{SHORT_LABELS.get(m.label, m.label)} {m.figure}" for m in block.meters)

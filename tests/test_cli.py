@@ -272,3 +272,10 @@ def test_json_output(two_saved, capsys):
     code, out, _ = run(capsys, "--json")
     status = json.loads(out)
     assert status["name"] == "work" and status["saved"] is True and status["active"] is True
+
+
+def test_config_menu_style(capsys):
+    assert run(capsys, "config", "set", "menu-style", "compact")[0] == 0
+    assert Settings.load().menu_style == "compact"
+    code, _, err = run(capsys, "config", "set", "menu-style", "fancy")
+    assert code == 1 and "cards, compact, rings" in err

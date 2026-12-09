@@ -20,6 +20,13 @@ TITLE_BOTH = "both"
 TITLE_MODES = (TITLE_NONE, TITLE_SESSION, TITLE_WEEKLY, TITLE_BOTH)
 
 REFRESH_CHOICES = (30, 60, 300)
+
+# How the menu shows accounts (the three designs in the menu options canvas).
+STYLE_CARDS = "cards"
+STYLE_COMPACT = "compact"
+STYLE_RINGS = "rings"
+MENU_STYLES = (STYLE_CARDS, STYLE_COMPACT, STYLE_RINGS)
+
 LIMIT_CHOICES = (80, 90, 95, 98)
 
 
@@ -35,6 +42,7 @@ class Settings:
     title_mode: str = TITLE_BOTH
     show_models: bool = True
     refresh_seconds: int = 60
+    menu_style: str = STYLE_CARDS
 
     @classmethod
     def load(cls) -> "Settings":
@@ -49,6 +57,8 @@ class Settings:
             settings.title_mode = data["title_mode"]
         if data.get("refresh_seconds") in REFRESH_CHOICES:
             settings.refresh_seconds = data["refresh_seconds"]
+        if data.get("menu_style") in MENU_STYLES:
+            settings.menu_style = data["menu_style"]
         return settings
 
     def save(self) -> None:

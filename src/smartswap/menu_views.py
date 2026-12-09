@@ -323,6 +323,227 @@ class ToggleRow(NSView):
         return True
 
 
+def _avatar(block, x, y, size, ring_white=False, dim=False) -> None:
+    rect = NSMakeRect(x, y, size, size)
+    (NSColor.whiteColor() if ring_white else _hex(block.colour).colorWithAlphaComponent_(0.55 if dim else 1.0)).setFill()
+    NSBezierPath.bezierPathWithOvalInRect_(rect).fill()
+    font = _font(size * 0.48, NSFontWeightSemibold)
+    ink = _hex(block.colour) if ring_white else NSColor.whiteColor()
+    draw_text(block.initial, x, y + (size - _line(font)) / 2, size, font, ink, NSTextAlignmentCenter)
+
+
+def _ring(cx, cy, radius, width, percent, level, dim=False) -> None:
+    """A track circle and a coloured arc from the top, clockwise on screen."""
+    track = NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(cx - radius, cy - radius, 2 * radius, 2 * radius))
+    track.setLineWidth_(width)
+    NSColor.labelColor().colorWithAlphaComponent_(0.12).setStroke()
+    track.stroke()
+    share = max(0.0, min(percent, 100.0)) / 100
+    if share <= 0:
+        return
+    arc = NSBezierPath.bezierPath()
+    # The view is flipped, so angles run clockwise on screen.
+    arc.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise_(
+        (cx, cy), radius, -90, -90 + 360 * share, False
+    )
+    arc.setLineWidth_(width)
+    arc.setLineCapStyle_(1)  # round
+    r, g, b = TONES[level]
+    NSColor.colorWithSRGBRed_green_blue_alpha_(r, g, b, 0.6 if dim else 1.0).setStroke()
+    arc.stroke()
+
+
+class CompactRow(NSView):
+    """Compact style: one slim row per account, like the Wi-Fi menu. The
+    active account is filled with the accent colour."""
+
+    HEIGHT = 40.0
+
+    @objc.python_method
+    def setup(self, block: menu_model.Block):
+        self.block = block
+        return self
+
+    def isFlipped(self):
+        return True
+
+    def acceptsFirstMouse_(self, event):
+        return True
+
+    def drawRect_(self, rect):
+        block = self.block
+        width = self.bounds().size.width
+        item = self.enclosingMenuItem()
+        hovered = item is not None and item.isHighlighted() and not block.active
+        row = NSMakeRect(INSET, 1, width - 2 * INSET, self.HEIGHT - 2)
+        if block.active:
+            NSColor.controlAccentColor().setFill()
+            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(row, 7, 7).fill()
+        elif hovered:
+            NSColor.labelColor().colorWithAlphaComponent_(0.08).setFill()
+            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(row, 7, 7).fill()
+        dim = block.disabled or block.in_run
+        on_accent = block.active
+        ink = NSColor.whiteColor() if on_accent else (NSColor.secondaryLabelColor() if dim else NSColor.labelColor())
+        mute = NSColor.whiteColor().colorWithAlphaComponent_(0.85) if on_accent else NSColor.secondaryLabelColor()
+
+        size = 24.0
+        _avatar(block, PAD, (self.HEIGHT - size) / 2, size, ring_white=on_accent, dim=dim)
+        bars_w, right = 46.0, width - PAD
+        text_x, text_w = PAD + size + 9, right - bars_w - 10 - (PAD + size + 9)
+        title_font = _font(12.5, NSFontWeightSemibold)
+        suffix = "Active" if block.active else (block.badge if block.badge != "Switch" else block.subtitle.split(" · ")[-1])
+        title_w = min(text_width(block.title, title_font), text_w)
+        draw_text(block.title, text_x, 4, title_w, title_font, ink)
+        if suffix and suffix != block.title:
+            draw_text(f"  ·  {suffix}", text_x + title_w, 5, text_w - title_w, _font(11), mute)
+        draw_text(menu_model.figures_line(block), text_x, 21, text_w, _font(11, digits=True), mute)
+
+        y = (self.HEIGHT - (3 * 4 + 2 * 3)) / 2
+        for meter in block.meters[:3]:
+            track = NSMakeRect(right - bars_w, y, bars_w, 4)
+            (NSColor.whiteColor().colorWithAlphaComponent_(0.35) if on_accent
+             else NSColor.labelColor().colorWithAlphaComponent_(0.12)).setFill()
+            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(track, 2, 2).fill()
+            share = max(0.0, min(meter.percent, 100.0)) / 100
+            if share > 0:
+                if on_accent:
+                    NSColor.whiteColor().setFill()
+                else:
+                    r, g, b = TONES[meter.level]
+                    NSColor.colorWithSRGBRed_green_blue_alpha_(r, g, b, 0.6 if dim else 1.0).setFill()
+                fill = NSMakeRect(right - bars_w, y, max(bars_w * share, 4), 4)
+                NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(fill, 2, 2).fill()
+            y += 7
+
+    def mouseUp_(self, event):
+        if not self.block.active:
+            _close_and_send(self)
+
+
+class RingsActive(NSView):
+    """Rings style: the active account large, a ring per window."""
+
+    HEIGHT = 116.0
+
+    @objc.python_method
+    def setup(self, block: menu_model.Block):
+        self.block = block
+        return self
+
+    def isFlipped(self):
+        return True
+
+    def drawRect_(self, rect):
+        block = self.block
+        width = self.bounds().size.width
+        NSColor.controlAccentColor().colorWithAlphaComponent_(0.10).setFill()
+        NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
+            NSMakeRect(INSET, 1, width - 2 * INSET, self.HEIGHT - 2), 9, 9).fill()
+        right = width - PAD
+        _avatar(block, PAD, TOP + 1, AVATAR)
+        badge_w = text_width(block.badge, _font(10.5, NSFontWeightSemibold)) + 16
+        text_w = right - badge_w - 8 - TEXT_X
+        draw_text(block.title, TEXT_X, TOP - 1, text_w, _font(12.5, NSFontWeightSemibold), NSColor.labelColor())
+        draw_text(block.subtitle, TEXT_X, TOP + 13, text_w, _font(11), NSColor.secondaryLabelColor())
+        _pill(block.badge, right, TOP + 1 + AVATAR / 2, filled=True)
+        if not block.meters:
+            if block.message:
+                draw_wrapped(block.message, TEXT_X, TOP + 36, right - TEXT_X, _font(11), NSColor.secondaryLabelColor())
+            return
+        meters = block.meters[:3]
+        column = (width - 2 * PAD) / len(meters)
+        radius, top = 18.0, TOP + AVATAR + 10
+        for index, meter in enumerate(meters):
+            cx = PAD + column * index + column / 2
+            _ring(cx, top + radius, radius, 5, meter.percent, meter.level)
+            figure_font = _font(11, NSFontWeightSemibold, True)
+            draw_text(meter.figure, cx - radius, top + radius - _line(figure_font) / 2, 2 * radius, figure_font,
+                      NSColor.labelColor(), NSTextAlignmentCenter)
+            draw_text(meter.label, cx - column / 2, top + 2 * radius + 4, column, _font(11, NSFontWeightMedium),
+                      NSColor.labelColor(), NSTextAlignmentCenter)
+            reset = meter.reset_short or " "
+            draw_text(reset, cx - column / 2, top + 2 * radius + 18, column, _font(10.5, digits=True),
+                      NSColor.secondaryLabelColor(), NSTextAlignmentCenter)
+
+
+class RingsRow(NSView):
+    """Rings style: another account as one row with small rings."""
+
+    HEIGHT = 38.0
+
+    @objc.python_method
+    def setup(self, block: menu_model.Block):
+        self.block = block
+        return self
+
+    def isFlipped(self):
+        return True
+
+    def acceptsFirstMouse_(self, event):
+        return True
+
+    def drawRect_(self, rect):
+        block = self.block
+        width = self.bounds().size.width
+        item = self.enclosingMenuItem()
+        if item is not None and item.isHighlighted():
+            NSColor.controlAccentColor().colorWithAlphaComponent_(0.16).setFill()
+            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
+                NSMakeRect(INSET, 1, width - 2 * INSET, self.HEIGHT - 2), 7, 7).fill()
+        dim = block.disabled or block.in_run
+        ink = NSColor.secondaryLabelColor() if dim else NSColor.labelColor()
+        right = width - PAD
+        size = 22.0
+        _avatar(block, PAD, (self.HEIGHT - size) / 2, size, dim=dim)
+        badge_w = text_width(block.badge, _font(10.5, NSFontWeightMedium)) + 16
+        _pill(block.badge, right, self.HEIGHT / 2, filled=False)
+        ring_r, gap = 7.5, 5.0
+        rings_w = 3 * (2 * ring_r + 3) + 2 * gap
+        rings_right = right - badge_w - 10
+        text_x = PAD + size + 9
+        text_w = rings_right - rings_w - 8 - text_x
+        draw_text(block.title, text_x, 4, text_w, _font(12.5, NSFontWeightSemibold), ink)
+        email = block.subtitle.split(" · ")[0]
+        draw_text(email if block.meters else (block.message or email), text_x, 20, text_w, _font(11),
+                  NSColor.secondaryLabelColor())
+        x = rings_right - rings_w + ring_r + 1.5
+        for meter in block.meters[:3]:
+            _ring(x, self.HEIGHT / 2, ring_r, 3, meter.percent, meter.level, dim=dim)
+            x += 2 * ring_r + 3 + gap
+
+    def mouseUp_(self, event):
+        if not self.block.active:
+            _close_and_send(self)
+
+
+def compact_row(block: menu_model.Block) -> CompactRow:
+    return CompactRow.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, CompactRow.HEIGHT)).setup(block)
+
+
+def rings_active(block: menu_model.Block) -> RingsActive:
+    return RingsActive.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, RingsActive.HEIGHT)).setup(block)
+
+
+def rings_row(block: menu_model.Block) -> RingsRow:
+    return RingsRow.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, RingsRow.HEIGHT)).setup(block)
+
+
+def section_label(text: str) -> "SectionLabel":
+    """A small grey section title, for example "Other accounts"."""
+    view = SectionLabel.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, 20))
+    view.text = text
+    return view
+
+
+class SectionLabel(NSView):
+    def isFlipped(self):
+        return True
+
+    def drawRect_(self, rect):
+        draw_text(self.text, PAD, 4, WIDTH - 2 * PAD, _font(11, NSFontWeightSemibold), NSColor.secondaryLabelColor())
+
+
 def card(block: menu_model.Block) -> AccountCard:
     return AccountCard.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, AccountCard.height_for(block))).setup(block)
 

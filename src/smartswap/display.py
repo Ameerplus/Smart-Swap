@@ -39,8 +39,9 @@ def account_heading(account: Account, active: bool) -> str:
 def account_block(item: AccountUsage, now: datetime) -> list[str]:
     lines = [account_heading(item.account, item.active), *usage_lines(item.usage, item.error, now)]
     if item.waiting and item.usage is not None and item.read_at is not None:
-        ago = duration(now.timestamp() - item.read_at)
-        lines.append(f"  (figures from {ago} ago; Anthropic asked to read usage less often)")
+        age = now.timestamp() - item.read_at
+        if age >= 300:
+            lines.append(f"  (last read {duration(age)} ago)")
     return lines
 
 

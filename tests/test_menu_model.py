@@ -119,11 +119,13 @@ def test_in_run_shows_on_the_block():
     assert mm.block(item, NOW).in_run is True
 
 
-def test_waiting_figures_say_how_old_they_are():
+def test_waiting_figures_say_how_old_they_are_only_when_old():
     import time as _time
 
-    item = AccountUsage(Account(1, "u"), True, usage(10, 10, 10), None, False, _time.time() - 240, True)
-    assert mm.block(item, NOW).message.startswith("Figures from 4m ago.")
+    fresh = AccountUsage(Account(1, "u"), True, usage(10, 10, 10), None, False, _time.time() - 120, True)
+    assert mm.block(fresh, NOW).message is None
+    old = AccountUsage(Account(1, "u"), True, usage(10, 10, 10), None, False, _time.time() - 400, True)
+    assert mm.block(old, NOW).message == "Last read 6m ago."
 
 
 def test_card_details():
@@ -163,3 +165,10 @@ def test_short_reset_for_the_column():
     u = Usage([Window("5-hour", 10, LATER), Window("Weekly", 10, shared), Window("Fable", 10, shared), Window("Old", 5, PAST)])
     meters = mm.block(AccountUsage(Account(1, "u"), True, u), NOW).meters
     assert [m.reset_short for m in meters] == ["2h 43m", "6d 0h", "", "reset"]
+
+
+def test_figures_line_for_compact():
+    block = mm.block(AccountUsage(Account(1, "u"), True, usage(32.4, 20, 7)), NOW)
+    assert mm.figures_line(block) == "5h 32% · Week 20% · Fable 7%"
+    failed = mm.block(AccountUsage(Account(1, "u"), False, None, "Login expired."), NOW)
+    assert mm.figures_line(failed) == "Login expired."

@@ -52,7 +52,18 @@ from PyObjCTools import AppHelper
 
 from . import choose, history, keychain, login_item, menu_model, menu_views, overview, paths, signin, switch
 from .cli import EXPECTED_ERRORS
-from .settings import LIMIT_CHOICES, REFRESH_CHOICES, TITLE_BOTH, TITLE_NONE, TITLE_SESSION, TITLE_WEEKLY, Settings
+from .settings import (
+    LIMIT_CHOICES,
+    REFRESH_CHOICES,
+    STYLE_CARDS,
+    STYLE_COMPACT,
+    STYLE_RINGS,
+    TITLE_BOTH,
+    TITLE_NONE,
+    TITLE_SESSION,
+    TITLE_WEEKLY,
+    Settings,
+)
 from .store import AccountStore
 
 TICK_SECONDS = 60
@@ -80,6 +91,7 @@ TITLE_CHOICES = (
     (TITLE_BOTH, "Both (5h · 7d)"),
 )
 REFRESH_NAMES = {30: "30 seconds", 60: "60 seconds", 300: "5 minutes"}
+STYLE_CHOICES = ((STYLE_CARDS, "Cards"), (STYLE_COMPACT, "Compact"), (STYLE_RINGS, "Rings"))
 
 
 def _rgb(rgb: tuple[int, int, int]) -> NSColor:
@@ -349,21 +361,46 @@ class Controller(NSObject):
 
     @objc.python_method
     def rebuild(self):
-        """The Cards menu (the user's design): a header, a card per account,
-        the main actions as buttons, the auto-switch switch, then More,
-        Settings and Quit."""
+        """Build the menu in the chosen style (Settings › Menu style): Cards
+        (the user's design), Compact (one row per account) or Rings."""
         menu = self.menu
         menu.removeAllItems()
         now = _now()
         seconds_ago = None if self.updated_at is None else time.time() - self.updated_at
+        style = self.settings.menu_style
+        blocks = menu_model.blocks(self.items, now)
         self.view_item(menu, menu_views.header(menu_model.updated_text(seconds_ago), self.message))
-        for block in menu_model.blocks(self.items, now):
-            self.view_item(menu, menu_views.card(block), "chooseAccount:", block.uuid)
+        if style == STYLE_RINGS:
+            active = [b for b in blocks if b.active]
+            others = [b for b in blocks if not b.active]
+            for block in active:
+                self.view_item(menu, menu_views.rings_active(block))
+            if others:
+                self.view_item(menu, menu_views.section_label("Other accounts" if active else "Accounts"))
+            for block in others:
+                self.view_item(menu, menu_views.rings_row(block), "chooseAccount:", block.uuid)
+        elif style == STYLE_COMPACT:
+            for block in blocks:
+                self.view_item(menu, menu_views.compact_row(block), "chooseAccount:", block.uuid)
+        else:
+            for block in blocks:
+                self.view_item(menu, menu_views.card(block), "chooseAccount:", block.uuid)
         if not self.items and self.updated_at is not None:
             self.item(menu, grey_title("No saved accounts yet. Use More › Add account."))
         menu.addItem_(NSMenuItem.separatorItem())
-        buttons = [("Switch to best", "switchBest:"), ("Rotate", "switchRotate:"), ("Refresh", "refresh:")]
-        self.view_item(menu, menu_views.button_row(self, buttons))
+        if style == STYLE_COMPACT:
+            for title, action, symbol in (
+                ("Switch to best", "switchBest:", "star"),
+                ("Rotate to next", "switchRotate:", "arrow.left.arrow.right"),
+                ("Refresh now", "refresh:", "arrow.clockwise"),
+            ):
+                entry = self.item(menu, title, action)
+                image = NSImage.imageWithSystemSymbolName_accessibilityDescription_(symbol, None)
+                if image is not None:
+                    entry.setImage_(image)
+        else:
+            buttons = [("Switch to best", "switchBest:"), ("Rotate", "switchRotate:"), ("Refresh", "refresh:")]
+            self.view_item(menu, menu_views.button_row(self, buttons))
         menu.addItem_(NSMenuItem.separatorItem())
         title = f"Auto-switch at {self.settings.limit}%"
         self.view_item(menu, menu_views.toggle_row(title, self.settings.auto_switch, self, "toggleAuto:"))
@@ -400,6 +437,10 @@ class Controller(NSObject):
     @objc.python_method
     def build_settings(self, menu):
         s = self.settings
+        style = self.submenu(menu, "Menu style")
+        for value, label in STYLE_CHOICES:
+            self.item(style, label, "setMenuStyle:", value, state=s.menu_style == value)
+        menu.addItem_(NSMenuItem.separatorItem())
         self.item(menu, "Show account name in menu bar", "toggleShowName:", state=s.show_name)
         title = self.submenu(menu, "Title percentage")
         for mode, label in TITLE_CHOICES:
@@ -561,6 +602,9 @@ class Controller(NSObject):
 
     def toggleShowName_(self, sender):
         self.change_settings(show_name=not self.settings.show_name)
+
+    def setMenuStyle_(self, sender):
+        self.change_settings(menu_style=sender.representedObject())
 
     def setTitleMode_(self, sender):
         self.change_settings(title_mode=sender.representedObject())

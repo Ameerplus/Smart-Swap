@@ -410,11 +410,12 @@ SETTING_NAMES = {
     "title": "title_mode",
     "show-models": "show_models",
     "refresh": "refresh_seconds",
+    "menu-style": "menu_style",
 }
 
 
 def cmd_config(args: argparse.Namespace) -> int:
-    from .settings import REFRESH_CHOICES, TITLE_MODES
+    from .settings import MENU_STYLES, REFRESH_CHOICES, TITLE_MODES
 
     settings = Settings.load()
     if args.action == "set":
@@ -431,6 +432,10 @@ def cmd_config(args: argparse.Namespace) -> int:
             if value not in TITLE_MODES:
                 raise SettingsError(f"title is one of: {', '.join(TITLE_MODES)}.")
             settings.title_mode = value
+        elif field == "menu_style":
+            if value not in MENU_STYLES:
+                raise SettingsError(f"menu-style is one of: {', '.join(MENU_STYLES)}.")
+            settings.menu_style = value
         else:
             if not value.isdigit() or int(value) not in REFRESH_CHOICES:
                 raise SettingsError(f"refresh is one of: {', '.join(map(str, REFRESH_CHOICES))} (seconds).")

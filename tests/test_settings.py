@@ -10,6 +10,7 @@ def test_defaults():
     s = Settings.load()
     assert s.auto_switch is False and s.limit == DEFAULT_LIMIT == 90
     assert (s.show_name, s.title_mode, s.show_models, s.refresh_seconds) == (False, "both", True, 60)
+    assert s.menu_style == "cards"
 
 
 def test_an_older_file_still_loads():
@@ -19,8 +20,9 @@ def test_an_older_file_still_loads():
 
 
 def test_save_and_load():
-    Settings(auto_switch=True, limit=80, show_name=True, title_mode="weekly", show_models=False, refresh_seconds=300).save()
-    assert Settings.load() == Settings(True, 80, True, "weekly", False, 300)
+    Settings(auto_switch=True, limit=80, show_name=True, title_mode="weekly", show_models=False, refresh_seconds=300,
+             menu_style="rings").save()
+    assert Settings.load() == Settings(True, 80, True, "weekly", False, 300, "rings")
     assert paths.settings_file().stat().st_mode & 0o777 == 0o600
 
 

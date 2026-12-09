@@ -140,6 +140,10 @@ Known limit: a run folder has its own connector (MCP) logins, so connectors that
 
 How it was found: the app's code warns that signed builds ignore `CLAUDE_USER_DATA_DIR`. How it was confirmed: `open -n -a Claude --args --user-data-dir=<folder>` started a separate copy that filled the new folder and showed the sign-in screen ("Get started"). The default Claude Desktop was not used.
 
+### Who else reads usage (found 2026-12-09, Claude Code 2.1.332)
+
+The installed binary reads the same usage endpoint itself ("fetchUtilization", including `?at_wall=1&skip_spend=1`) with the live login, and remembers each answer in memory for a while. With many Claude Code windows open on the active account, Anthropic's "too often" limit for that one login fills up, so Smart-Swap's reads of the active account are refused now and then, while the other accounts are not. Claude Code does not store the figures on disk, so Smart-Swap cannot reuse them. Smart-Swap waits as described in `usage_cache.py` and shows the last figures; it notes their age only once they are 5 minutes old.
+
 ### Not yet confirmed
 
 Nothing open at the moment. Record each new answer here with how it was measured.

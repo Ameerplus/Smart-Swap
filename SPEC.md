@@ -130,6 +130,12 @@ How it was confirmed: the author added such a token as a Smart-Swap account. Run
 
 Limits: usage cannot be read for such an account, and the menu bar title shows a dash while one is active.
 
+### Running one terminal as another account (measured 2026-12-09, Claude Code 2.1.332)
+
+How it was confirmed: the author ran `smartswap run 1` in a new Terminal window. In that window `/status` showed account 1, while this session still showed the active account. A message there got a normal answer. While it ran, a one-way fingerprint of the live Keychain value was unchanged, and account 1 was checked out to its run folder. After `/exit`, account 1 was checked back in: its saved login worked (Anthropic's profile endpoint named the right account), the run folder's Keychain item held no Claude login, and its connector logins were kept for next time.
+
+Known limit: a run folder has its own connector (MCP) logins, so connectors that need a sign-in ask once per account. They are not copied from the main login, because two holders of one renewable login break each other.
+
 ### Not yet confirmed
 
 Nothing open at the moment. Record each new answer here with how it was measured.

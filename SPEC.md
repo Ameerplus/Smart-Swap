@@ -82,10 +82,22 @@ What came back: status 200 and a JSON object.
 - Claude Code writes its item with `security -i`, passing the command on stdin. When the command is too long, it falls back to `security add-generic-password -U -a <acct> -s <service> -X <hex>` on the command line. The binary also has code for an overflow item ("slot", "pointer"). On this Mac the live item held only `claudeAiOauth` and `mcpOAuth`, about 39 KB.
 - Tested on a throwaway keychain file, never the login keychain: one `security -i` line may be at most 4096 characters. Longer lines fail with "unknown command". `-X <hex>` on the command line worked for a 40 KB value. `find-generic-password -w` prints a value that contains a newline as hex.
 
+### Renewing a saved login (measured 2026-12-09, Claude Code 2.1.332)
+
+How it was found: the installed binary sends `POST https://platform.claude.com/v1/oauth/token` with a JSON body `grant_type: "refresh_token"`, `refresh_token`, `client_id` (`9d1c250a-e61b-44d9-88ed-5944d1962f5e`) and `scope` (the scopes joined by spaces), header `Content-Type: application/json`, no redirects.
+
+How it was confirmed: one request for a saved account that was not the active one, from a Python script that printed only status codes, yes/no answers and durations. No retry.
+
+What came back: status 200 in 0.5 s. Keys `access_token`, `refresh_token`, `expires_in`, `refresh_token_expires_in`, `scope`, `token_type`, `token_uuid`, `account`, `organization`.
+- The refresh token was replaced. Treat every renewal that way: the old copy must be thrown away and the new one saved at once. Any other copy of the old refresh token (for example in another tool) stops being useful.
+- The old access token stops working straight away: the usage endpoint answered 401 for it after the renewal, and 200 before.
+- The new access token lasts 8 hours (`expires_in` 28800).
+- `refresh_token_expires_in` was 13.52 days, the same as the time left before the renewal. A renewal does not move the refresh token's end date, so an account needs a fresh sign-in by then (seen once; check again after a later sign-in).
+- `scope` came back unchanged.
+
 ### Not yet confirmed
 
 Measure before relying on these:
-- how access tokens are refreshed, and whether a refresh replaces the refresh token;
 - whether a running Claude Code picks up a switched login, and how quickly.
 
 Record each answer here with how it was measured.

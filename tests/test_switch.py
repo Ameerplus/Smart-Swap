@@ -130,15 +130,28 @@ def test_missing_target_login_changes_nothing(two_accounts):
     assert kc.items[(LIVE_SERVICE, "macuser")] == raw_before
 
 
-def test_missing_account_details_stops_before_any_write(two_accounts):
+def test_missing_account_details_and_an_unknown_login_stop_before_any_write(two_accounts):
     kc = two_accounts
     data = json.loads(paths.claude_json().read_text())
     del data["oauthAccount"]
     paths.claude_json().write_text(json.dumps(data))
+    live = live_value(kc)
+    live["claudeAiOauth"] = oauth_for("refreshed-by-claude-code")
+    kc.items[(LIVE_SERVICE, "macuser")] = json.dumps(live)
     raw_before = kc.items[(LIVE_SERVICE, "macuser")]
     with pytest.raises(LoginError):
         switch.switch_to(kc, "uuid-bbbb")
     assert kc.items[(LIVE_SERVICE, "macuser")] == raw_before
+
+
+def test_missing_account_details_but_a_known_login_still_switches(two_accounts):
+    kc = two_accounts
+    data = json.loads(paths.claude_json().read_text())
+    del data["oauthAccount"]
+    paths.claude_json().write_text(json.dumps(data))
+    result = switch.switch_to(kc, "uuid-bbbb")
+    assert result.outgoing.account.uuid == "uuid-aaaa" and not result.outgoing.created
+    assert json.loads(paths.claude_json().read_text())["oauthAccount"]["accountUuid"] == "uuid-bbbb"
 
 
 def test_switch_takes_the_lock(two_accounts, monkeypatch):

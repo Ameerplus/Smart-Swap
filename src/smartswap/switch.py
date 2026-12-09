@@ -40,8 +40,23 @@ class SwitchResult:
     outgoing: SaveResult | None
 
 
+def _matching_saved(keychain: Keychain, accounts: AccountStore, live: LiveLogin) -> Account | None:
+    """The saved account whose stored login is the live one."""
+    for account in accounts.accounts:
+        saved = store.load_login(keychain, account.uuid) or {}
+        if saved.get("accessToken") and saved.get("accessToken") == live.oauth.get("accessToken"):
+            return account
+    return None
+
+
 def _save_live(keychain: Keychain, accounts: AccountStore, live: LiveLogin, name: str | None = None) -> SaveResult:
     block = claude_login.read_oauth_account()
+    if block is None or not block.get("accountUuid"):
+        # Claude Code may drop the account details for a setup-token login.
+        # The login itself still says which saved account it is.
+        known = _matching_saved(keychain, accounts, live)
+        if known is not None and known.oauth_account:
+            block = known.oauth_account
     if block is None or not block.get("accountUuid"):
         raise LoginError(
             "Claude Code's account details are missing from ~/.claude.json, "

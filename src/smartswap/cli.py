@@ -101,6 +101,23 @@ def cmd_login(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_add_token(args: argparse.Namespace) -> int:
+    import getpass
+
+    from . import tokens
+
+    token = args.token
+    if token in (None, "-"):
+        if sys.stdin.isatty():
+            token = getpass.getpass("Paste the token from `claude setup-token` (it stays hidden): ")
+        else:
+            token = sys.stdin.readline()
+    result = tokens.add_token(keychain.default_keychain(), token, args.email, args.name)
+    verb = "Added" if result.created else "Updated"
+    print(f"{verb} account {result.account.label}. Usage cannot be read for setup-token accounts.")
+    return 0
+
+
 def cmd_use(args: argparse.Namespace) -> int:
     target = AccountStore.load().find(args.account)
     _report_switch(switch.switch_to(keychain.default_keychain(), target.uuid))
@@ -355,6 +372,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--sso", action="store_true", help="sign in with SSO")
     p.add_argument("--name", help="a short name for it")
     p.set_defaults(func=cmd_login)
+
+    p = sub.add_parser("add-token", help="add an account from a `claude setup-token` token")
+    p.add_argument("token", nargs="?", help="the token, or - to read it from stdin (asked for when left out)")
+    p.add_argument("--email", help="an address to show for it")
+    p.add_argument("--name", help="a short name for it")
+    p.set_defaults(func=cmd_add_token)
 
     p = sub.add_parser("use", help="switch to an account")
     p.add_argument("account", help="account number or name")

@@ -121,6 +121,9 @@ def fetch_usage(oauth: dict[str, Any]) -> Usage:
     token = oauth.get("accessToken")
     if not isinstance(token, str) or not token:
         raise UsageError("No access token saved for this account.")
+    scopes = oauth.get("scopes")
+    if isinstance(scopes, list) and "user:profile" not in scopes:
+        raise UsageError("Usage cannot be read for a setup-token account.")
     if token_expired(oauth):
         raise UsageError("Login expired. It is renewed on its own; try Refresh now in a minute.")
     headers = {

@@ -33,22 +33,25 @@ It lives in the menu bar and in the terminal (`smartswap`).
 
 - macOS 13 or newer.
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) installed, with the `claude` command working in Terminal, and signed in at least once.
-- [uv](https://docs.astral.sh/uv/), which installs Smart-Swap and the Python it needs. Install uv with either:
-
-  ```sh
-  brew install uv
-  ```
-
-  ```sh
-  curl -LsSf https://astral.sh/uv/install.sh | sh
-  ```
+- [uv](https://docs.astral.sh/uv/), which installs Smart-Swap and the Python it needs. The install line below gets it for you.
 
 - Optional: [Claude Desktop](https://claude.ai/download) in `/Applications`, for `smartswap desktop`.
 
 ## Install
 
+Paste this into Terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ameerplus/Smart-Swap/main/install.sh | sh
+```
+
+It installs uv if you don't have it, installs Smart-Swap, and starts the menu bar app (which also starts at every login). Then go to [First setup](#first-setup), step 3.
+
+**Or by hand**, if you already have uv:
+
 ```sh
 uv tool install git+https://github.com/Ameerplus/Smart-Swap
+smartswap menubar start
 ```
 
 This puts the `smartswap` command in `~/.local/bin`. If your shell cannot find it, run `uv tool update-shell` and open a new Terminal window.
@@ -62,7 +65,7 @@ uv tool install ./Smart-Swap
 
 ## First setup
 
-1. **Start the menu bar app.** It also starts by itself at every login from now on.
+1. **Start the menu bar app** (the install line already did this). It also starts by itself at every login from now on.
 
    ```sh
    smartswap menubar start
@@ -270,12 +273,13 @@ Usage figures come from the Anthropic usage endpoint that Claude Code itself use
 
 ## Update
 
+Run the install line again:
+
 ```sh
-uv tool install --force git+https://github.com/Ameerplus/Smart-Swap
-smartswap menubar start
+curl -fsSL https://raw.githubusercontent.com/Ameerplus/Smart-Swap/main/install.sh | sh
 ```
 
-The second command restarts the menu bar app on the new version.
+Or by hand: `uv tool install --force git+https://github.com/Ameerplus/Smart-Swap`, then `smartswap menubar start` to restart the menu bar app on the new version.
 
 ## Uninstall
 

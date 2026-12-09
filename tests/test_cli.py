@@ -129,9 +129,16 @@ def test_auto_and_limit(capsys):
     assert code == 1 and "1 to 100" in err
 
 
-def test_menubar_not_built_yet(capsys):
+def test_menubar_login_item_not_built_yet(capsys):
     code, out, _ = run(capsys, "menubar", "status")
-    assert code == 1 and "not part of this version" in out
+    assert code == 1 and "smartswap menubar run" in out
+
+
+def test_other_commands_do_not_load_appkit(capsys):
+    import sys
+
+    run(capsys, "auto")
+    assert "smartswap.menubar" not in sys.modules and "AppKit" not in sys.modules
 
 
 def test_no_token_anywhere_in_files_or_output(two_saved, capsys):

@@ -152,7 +152,11 @@ def cmd_limit(args: argparse.Namespace) -> int:
 
 
 def cmd_menubar(args: argparse.Namespace) -> int:
-    print("The menu bar app is not part of this version yet.")
+    if args.action == "run":
+        from . import menubar  # AppKit loads only here, never for other commands
+
+        return menubar.run()
+    print("Starting at login comes with the app package. For now, run `smartswap menubar run`.")
     return 1
 
 
@@ -193,7 +197,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_limit)
 
     p = sub.add_parser("menubar", help="run the menu bar app, now and at login")
-    p.add_argument("action", choices=["start", "stop", "status"])
+    p.add_argument("action", choices=["run", "start", "stop", "status"])
     p.set_defaults(func=cmd_menubar)
     return parser
 

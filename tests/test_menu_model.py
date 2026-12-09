@@ -1,0 +1,84 @@
+from datetime import datetime, timedelta, timezone
+
+from smartswap import menu_model as mm
+from smartswap.overview import AccountUsage
+from smartswap.store import Account
+from smartswap.usage import Usage, Window
+
+NOW = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+LATER = NOW + timedelta(hours=2, minutes=43)
+PAST = NOW - timedelta(minutes=1)
+
+
+def usage(five, week, fable, fable_reset=LATER):
+    return Usage([Window("5-hour", five, LATER), Window("Weekly", week, LATER), Window("Fable", fable, fable_reset)])
+
+
+def test_level_edges():
+    assert mm.level(0) == mm.OK
+    assert mm.level(69.9) == mm.OK
+    assert mm.level(70) == mm.LOW
+    assert mm.level(89.9) == mm.LOW
+    assert mm.level(90) == mm.OUT
+    assert mm.level(100) == mm.OUT
+
+
+def test_title_keeps_all_three_figures():
+    assert mm.title_text(usage(18.4, 22, 25), NOW) == "18% · 22% · Fable 25%"
+
+
+def test_title_leaves_out_a_window_that_has_reset():
+    assert mm.title_text(usage(18, 22, 95, fable_reset=PAST), NOW) == "18% · 22%"
+
+
+def test_title_when_unknown_or_empty():
+    assert mm.title_text(None, NOW) == "–"
+    assert mm.title_text(Usage([]), NOW) == "0%"
+
+
+def test_icon_level_uses_the_highest_live_figure():
+    assert mm.icon_level(usage(18, 22, 25), NOW) == mm.OK
+    assert mm.icon_level(usage(18, 76, 25), NOW) == mm.LOW
+    assert mm.icon_level(usage(18, 22, 94), NOW) == mm.OUT
+    assert mm.icon_level(usage(18, 22, 94, fable_reset=PAST), NOW) == mm.OK
+    assert mm.icon_level(None, NOW) == mm.OK
+
+
+def test_block_with_meters():
+    account = Account(1, "uuid-1", "me@example.com", "Acme", "work")
+    block = mm.block(AccountUsage(account, True, usage(18, 76, 94)), NOW)
+    assert block.heading == "1  work · me@example.com · Acme"
+    assert block.active and block.uuid == "uuid-1" and block.message is None
+    assert [(m.label, m.figure, m.level) for m in block.meters] == [
+        ("5-hour", "18%", mm.OK),
+        ("Weekly", "76%", mm.LOW),
+        ("Fable", "94%", mm.OUT),
+    ]
+    assert block.meters[0].reset == "resets in 2h 43m"
+
+
+def test_block_shows_a_reset_window_as_empty():
+    block = mm.block(AccountUsage(Account(1, "u"), False, usage(5, 5, 95, fable_reset=PAST)), NOW)
+    fable = block.meters[2]
+    assert (fable.figure, fable.level, fable.reset) == ("0%", mm.OK, "has reset")
+
+
+def test_block_with_an_error_or_no_windows():
+    block = mm.block(AccountUsage(Account(2, "u", "a@b.c"), False, None, "Login expired."), NOW)
+    assert block.heading == "2  a@b.c"
+    assert block.message == "Login expired." and block.meters == []
+    assert mm.block(AccountUsage(Account(3, "u"), False, Usage([])), NOW).message == "No usage reported yet."
+
+
+def test_active_usage():
+    a = AccountUsage(Account(1, "a"), False, usage(1, 1, 1))
+    b = AccountUsage(Account(2, "b"), True, usage(2, 2, 2))
+    assert mm.active_usage([a, b]) is b.usage
+    assert mm.active_usage([a]) is None
+
+
+def test_updated_text():
+    assert mm.updated_text(20) == "Updated just now"
+    assert mm.updated_text(60) == "Updated 1 min ago"
+    assert mm.updated_text(3 * 60 + 5) == "Updated 3 min ago"
+    assert mm.updated_text(2 * 3600) == "Updated 2h 0m ago"

@@ -115,5 +115,5 @@ Record each answer here with how it was measured.
 ## Build rules
 
 - Python 3.12 or newer, installed with `uv tool install`.
-- Few dependencies. The menu bar uses PyObjC through `rumps`. Package the app as a proper .app bundle.
+- Few dependencies. The menu bar uses PyObjC (`pyobjc-framework-Cocoa`) directly. AppKit loads only for `smartswap menubar run`. Package the app as a proper .app bundle.
 - Tests: `uv run pytest`. Each module gets a test file.

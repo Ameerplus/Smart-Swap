@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Switch Claude Code between several Claude accounts on a Mac."
 readme = "SPEC.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pyobjc-framework-cocoa>=13.1",
+]
 
 [project.scripts]
 smartswap = "smartswap.cli:main"

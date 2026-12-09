@@ -17,7 +17,9 @@ def soon_ms(minutes):
 @pytest.fixture
 def b_saved_inactive(kc):
     """B saved with a login that expires in 1 minute; A is active."""
-    sign_in(kc, ACCOUNT_B, oauth_for("b", expires_at=soon_ms(1)))
+    b = oauth_for("b", expires_at=soon_ms(1))
+    b["refreshTokenExpiresAt"] = soon_ms(14 * 24 * 60)
+    sign_in(kc, ACCOUNT_B, b)
     switch.save_current(kc)
     sign_in(kc, ACCOUNT_A, oauth_for("a"))
     switch.save_current(kc)
@@ -90,7 +92,7 @@ def test_a_refusal_is_remembered(b_saved_inactive):
 
     def refuse(oauth):
         calls.append(1)
-        raise RenewError("refused:400")
+        raise RenewError("refused:401")
 
     for _ in range(3):
         with pytest.raises(RenewError, match="Sign in to this account"):
@@ -98,16 +100,23 @@ def test_a_refusal_is_remembered(b_saved_inactive):
     assert len(calls) == 1
 
 
-def test_a_network_failure_is_tried_again_later(b_saved_inactive):
+@pytest.mark.parametrize("failure", ["refused:429", "refused:503", "Could not reach Anthropic."])
+def test_a_passing_failure_waits_then_tries_again(b_saved_inactive, monkeypatch, failure):
     calls = []
 
-    def offline(oauth):
+    def flaky(oauth):
         calls.append(1)
-        raise RenewError("Could not reach Anthropic to renew this login. It will try again.")
+        raise RenewError(failure)
 
+    monkeypatch.setattr(renew, "_retry_after", {})
     for _ in range(2):
         with pytest.raises(RenewError, match="try again"):
-            renew.renew_if_needed(b_saved_inactive, UUID_B, offline)
+            renew.renew_if_needed(b_saved_inactive, UUID_B, flaky)
+    assert len(calls) == 1
+    clock = time.time() + renew.RETRY_AFTER_SECONDS + 1
+    monkeypatch.setattr(renew.time, "time", lambda: clock)
+    with pytest.raises(RenewError, match="try again"):
+        renew.renew_if_needed(b_saved_inactive, UUID_B, flaky)
     assert len(calls) == 2
 
 

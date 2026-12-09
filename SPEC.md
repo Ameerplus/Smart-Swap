@@ -119,7 +119,7 @@ Record each answer here with how it was measured.
 2. **Save before switching away.** Re-read the live login and store it for the outgoing account first, because Claude Code may have refreshed it.
 3. **In `~/.claude.json`, write only `oauthAccount`.** Read, change that one key, then write atomically to a temp file in the same folder and rename. Keep every other key exactly as it was.
 4. **Never print or log a token.** Describe its state instead, for example "expires in 3h".
-5. **Never refresh the active account's token.** Claude Code owns it.
+5. **Never refresh the active account's token.** Claude Code owns it. Smart-Swap renews only the saved logins of accounts that are not active, as described in "Renewing a saved login".
 6. **One writer at a time.** Take a lock around every switch.
 7. **Tests never touch the real Keychain or the real home folder.** Use a fake Keychain and a temporary home from the first test onward.
 

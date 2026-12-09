@@ -131,6 +131,12 @@ def _remember_refusal(uuid: str, oauth: dict[str, Any]) -> None:
     write_json_atomic(_failures_file(), data)
 
 
+RETRY_AFTER_SECONDS = 15 * 60
+TRY_LATER = "Login expired. Renewing did not work just now; it will try again in a few minutes."
+# When a renewal failed for a passing reason (no network, server busy), the
+# next attempt for that account waits until this time. Kept for this run only.
+_retry_after: dict[str, float] = {}
+
 SIGN_IN_AGAIN = "This login has ended. Sign in to this account with Claude Code again, then save it."
 JUST_SWITCHED = "Login expired. It renews a few minutes after switching away."
 
@@ -165,13 +171,16 @@ def renew_if_needed(keychain: Keychain, uuid: str, post: Post = post_refresh) ->
             raise RenewError(SIGN_IN_AGAIN)
         if _recently_active(uuid, datetime.now(timezone.utc)):
             raise RenewError(JUST_SWITCHED)
+        if time.time() < _retry_after.get(uuid, 0):
+            raise RenewError(TRY_LATER)
         try:
             data = post(saved)
         except RenewError as error:
-            if str(error).startswith("refused:"):
+            if str(error) in ("refused:400", "refused:401"):
                 _remember_refusal(uuid, saved)
                 raise RenewError(SIGN_IN_AGAIN) from None
-            raise
+            _retry_after[uuid] = time.time() + RETRY_AFTER_SECONDS
+            raise RenewError(TRY_LATER) from None
         new = renewed_oauth(saved, data, now_ms)
         try:
             store.save_login(keychain, uuid, new)

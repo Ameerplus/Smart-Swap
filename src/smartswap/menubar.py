@@ -305,7 +305,7 @@ class Controller(NSObject):
         self.message = None
         self.menu_open = False
         self.rebuild_waiting = False
-        self.busy = False
+        self.pending = 0
         self.settings = Settings.load()
         self.refresh_timer = None
         self.worker = Worker(self.deliver)
@@ -341,7 +341,7 @@ class Controller(NSObject):
 
     @objc.python_method
     def deliver(self, result: dict):
-        self.busy = False
+        self.pending -= 1
         if "items" in result:
             self.items = result["items"]
             self.updated_at = result["at"]
@@ -477,9 +477,9 @@ class Controller(NSObject):
 
     @objc.python_method
     def run_job(self, job, message):
-        if self.busy:
-            return
-        self.busy = True
+        """Queue a job. Jobs run one at a time, in order, so a click made while
+        a refresh is running still happens right after it."""
+        self.pending += 1
         self.message = message
         self.rebuild_when_closed()
         self.worker.submit(job)
@@ -493,6 +493,11 @@ class Controller(NSObject):
         self.rebuild_when_closed()
 
     def refresh_(self, sender):
+        if sender is not None and not isinstance(sender, NSMenuItem):
+            if self.pending:  # the timer skips a beat while other work is queued
+                return
+            self.run_job(_refresh_job, self.message)
+            return
         self.run_job(_refresh_job, "Reading usage…")
 
     def tick_(self, timer):

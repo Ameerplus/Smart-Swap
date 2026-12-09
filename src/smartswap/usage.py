@@ -11,8 +11,8 @@ Claude Code 2.1.332 (see SPEC.md, "Usage endpoint"):
 - `limits` is a list; an entry whose `scope.model.display_name` is set is a
   per-model window with `percent` and `resets_at`.
 
-This module only reads. It never refreshes a token: an expired saved login
-shows as expired until Claude Code itself refreshes it after a switch.
+This module only reads. It never renews a token; `renew` does that for saved
+logins of accounts that are not active, and Claude Code does it for the active one.
 """
 
 import json
@@ -122,7 +122,7 @@ def fetch_usage(oauth: dict[str, Any]) -> Usage:
     if not isinstance(token, str) or not token:
         raise UsageError("No access token saved for this account.")
     if token_expired(oauth):
-        raise UsageError("Login expired. Switch to this account and use Claude Code once to renew it.")
+        raise UsageError("Login expired. It is renewed on its own; try Refresh now in a minute.")
     headers = {
         "Authorization": f"Bearer {token}",
         "anthropic-beta": BETA_HEADER,
@@ -136,7 +136,7 @@ def fetch_usage(oauth: dict[str, Any]) -> Usage:
     except json.JSONDecodeError:
         raise UsageError("Anthropic sent usage in a format Smart-Swap does not know.") from None
     if status == 401:
-        raise UsageError("Login no longer accepted. Switch to this account and use Claude Code once to renew it.")
+        raise UsageError("Login no longer accepted. Try Refresh now in a minute; if it stays, sign in to this account again.")
     if status != 200 or not isinstance(data, dict):
         raise UsageError(f"Anthropic answered with status {status}. Try again later.")
     return parse_usage(data)

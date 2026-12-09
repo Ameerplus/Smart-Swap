@@ -136,6 +136,10 @@ How it was confirmed: the author ran `smartswap run 1` in a new Terminal window.
 
 Known limit: a run folder has its own connector (MCP) logins, so connectors that need a sign-in ask once per account. They are not copied from the main login, because two holders of one renewable login break each other.
 
+### Claude Desktop windows per account (measured 2026-12-09, Claude Desktop 18.35363.2)
+
+How it was found: the app's code warns that signed builds ignore `CLAUDE_USER_DATA_DIR`. How it was confirmed: `open -n -a Claude --args --user-data-dir=<folder>` started a separate copy that filled the new folder and showed the sign-in screen ("Get started"). The default Claude Desktop was not used.
+
 ### Not yet confirmed
 
 Nothing open at the moment. Record each new answer here with how it was measured.

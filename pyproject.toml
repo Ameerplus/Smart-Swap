@@ -2,7 +2,7 @@
 name = "smartswap"
 version = "0.1.0"
 description = "Switch Claude Code between several Claude accounts on a Mac."
-readme = "SPEC.md"
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "pyobjc-framework-cocoa>=13.1",

@@ -1,0 +1,117 @@
+"""Saving, switching and forgetting accounts.
+
+Every function here takes the switch lock and loads the saved accounts again
+inside it, so two Smart-Swap processes never write over each other.
+
+A switch runs in this order:
+
+1. Read the target's saved login. Stop if there is none.
+2. Read the live login again and save it for the outgoing account. Claude Code
+   may have refreshed it since it was last saved, and the old copy might no
+   longer work.
+3. Put the target's `claudeAiOauth` into the live Keychain value. `mcpOAuth`
+   and any other key stay as they are.
+4. Set `oauthAccount` in ~/.claude.json. If this fails, the live Keychain item
+   is put back exactly as it was, so the two never disagree.
+
+No step here refreshes a token or touches the network.
+"""
+
+import getpass
+from dataclasses import dataclass
+
+from . import claude_login, store
+from .claude_login import LiveLogin, LoginError
+from .keychain import Keychain
+from .lock import switch_lock
+from .store import Account, AccountStore, StoreError
+
+
+@dataclass
+class SaveResult:
+    account: Account
+    created: bool
+
+
+@dataclass
+class SwitchResult:
+    target: Account
+    already_active: bool
+    outgoing: SaveResult | None
+
+
+def _save_live(keychain: Keychain, accounts: AccountStore, live: LiveLogin, name: str | None = None) -> SaveResult:
+    block = claude_login.read_oauth_account()
+    if block is None or not block.get("accountUuid"):
+        raise LoginError(
+            "Claude Code's account details are missing from ~/.claude.json, "
+            "so the current login cannot be saved. Nothing was changed."
+        )
+    account, created = accounts.upsert(block, name)
+    store.save_login(keychain, account.uuid, live.oauth)
+    accounts.save()
+    return SaveResult(account, created)
+
+
+def save_current(keychain: Keychain, name: str | None = None) -> SaveResult:
+    """Save the account Claude Code is signed in to, or refresh its saved copy."""
+    with switch_lock():
+        live = claude_login.read_live_login(keychain)
+        if live is None:
+            raise LoginError("Claude Code is not signed in. Run `claude` and sign in, then try again.")
+        return _save_live(keychain, AccountStore.load(), live, name)
+
+
+def switch_to(keychain: Keychain, uuid: str) -> SwitchResult:
+    """Make the saved account with `uuid` the one Claude Code uses."""
+    with switch_lock():
+        accounts = AccountStore.load()
+        target = accounts.by_uuid(uuid)
+        if target is None:
+            raise StoreError("That account is no longer saved. Run `smartswap accounts` to see the list.")
+        target_oauth = store.load_login(keychain, target.uuid)
+        if target_oauth is None:
+            raise StoreError(
+                f"The login for account {target.label} is missing from the Keychain. "
+                "Sign in to it with Claude Code and run `smartswap save`."
+            )
+
+        live = claude_login.read_live_login(keychain)
+        outgoing = _save_live(keychain, accounts, live) if live is not None else None
+        if outgoing is not None and outgoing.account.uuid == target.uuid:
+            return SwitchResult(target=outgoing.account, already_active=True, outgoing=None)
+
+        if live is None:
+            live = LiveLogin(raw="", data={}, keychain_account=getpass.getuser())
+        claude_login.write_live_oauth(keychain, live, target_oauth)
+        try:
+            claude_login.write_oauth_account(target.oauth_account)
+        except BaseException:
+            if live.raw:
+                claude_login.restore_live_raw(keychain, live)
+            else:
+                keychain.delete(claude_login.LIVE_SERVICE, live.keychain_account)
+            raise
+        return SwitchResult(target=target, already_active=False, outgoing=outgoing)
+
+
+def rename(key: str, name: str) -> Account:
+    with switch_lock():
+        accounts = AccountStore.load()
+        account = accounts.find(key)
+        accounts.rename(account, name)
+        accounts.save()
+        return account
+
+
+def forget(keychain: Keychain, uuid: str) -> Account:
+    """Remove a saved account and its saved login. The live login is not touched."""
+    with switch_lock():
+        accounts = AccountStore.load()
+        account = accounts.by_uuid(uuid)
+        if account is None:
+            raise StoreError("That account is no longer saved.")
+        store.delete_login(keychain, account.uuid)
+        accounts.remove(account)
+        accounts.save()
+        return account

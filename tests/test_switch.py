@@ -1,0 +1,175 @@
+import json
+
+import pytest
+from conftest import ACCOUNT_A, ACCOUNT_B, MCP_OAUTH, live_value, oauth_for, sign_in
+
+from smartswap import claude_login, lock, paths, store, switch
+from smartswap.claude_login import LIVE_SERVICE, LoginError
+from smartswap.store import AccountStore, StoreError
+
+
+@pytest.fixture
+def two_accounts(kc):
+    """B saved earlier, then Claude Code signed in to A and A saved."""
+    sign_in(kc, ACCOUNT_B, oauth_for("b-old"))
+    switch.save_current(kc, "home")
+    sign_in(kc, ACCOUNT_A, oauth_for("a"))
+    switch.save_current(kc, "work")
+    return kc
+
+
+def test_save_current(kc, claude_home):
+    result = switch.save_current(kc, "work")
+    assert result.created and result.account.number == 1 and result.account.name == "work"
+    assert store.load_login(kc, "uuid-aaaa") == oauth_for("a")
+    again = switch.save_current(kc)
+    assert not again.created and again.account.name == "work"
+
+
+def test_save_when_signed_out(kc):
+    with pytest.raises(LoginError):
+        switch.save_current(kc)
+
+
+def test_switch_changes_only_the_two_allowed_values(two_accounts):
+    kc = two_accounts
+    claude_json_before = json.loads(paths.claude_json().read_text())
+    live_before = claude_login.read_live_login(kc)
+    mcp_bytes = json.dumps(live_before.data["mcpOAuth"], separators=(",", ":"), ensure_ascii=False)
+
+    result = switch.switch_to(kc, "uuid-bbbb")
+
+    assert not result.already_active and result.target.uuid == "uuid-bbbb"
+    live_after = live_value(kc)
+    assert live_after["claudeAiOauth"] == oauth_for("b-old")
+    assert live_after["mcpOAuth"] == MCP_OAUTH
+    assert json.dumps(live_after["mcpOAuth"], separators=(",", ":"), ensure_ascii=False) == mcp_bytes
+    assert list(live_after) == list(live_before.data)
+    assert [k for k in kc.items if k[0] == LIVE_SERVICE] == [(LIVE_SERVICE, "macuser")]
+
+    claude_json_after = json.loads(paths.claude_json().read_text())
+    assert claude_json_after["oauthAccount"] == ACCOUNT_B
+    for key, value in claude_json_before.items():
+        if key != "oauthAccount":
+            assert claude_json_after[key] == value
+    assert list(claude_json_after) == list(claude_json_before)
+
+
+def test_outgoing_login_saved_before_switch(two_accounts):
+    kc = two_accounts
+    # Claude Code refreshed A's login after it was saved.
+    live = live_value(kc)
+    live["claudeAiOauth"] = oauth_for("a-refreshed")
+    kc.items[(LIVE_SERVICE, "macuser")] = json.dumps(live)
+
+    switch.switch_to(kc, "uuid-bbbb")
+    assert store.load_login(kc, "uuid-aaaa") == oauth_for("a-refreshed")
+
+    switch.switch_to(kc, "uuid-aaaa")
+    assert live_value(kc)["claudeAiOauth"] == oauth_for("a-refreshed")
+    assert live_value(kc)["mcpOAuth"] == MCP_OAUTH
+
+
+def test_outgoing_save_happens_before_live_write(two_accounts, monkeypatch):
+    kc = two_accounts
+    order = []
+    real_save, real_write = store.save_login, claude_login.write_live_oauth
+    monkeypatch.setattr(store, "save_login", lambda *a: (order.append("save outgoing"), real_save(*a)))
+    monkeypatch.setattr(claude_login, "write_live_oauth", lambda *a: (order.append("write live"), real_write(*a)))
+    switch.switch_to(kc, "uuid-bbbb")
+    assert order == ["save outgoing", "write live"]
+
+
+def test_unsaved_outgoing_account_is_saved_first(kc):
+    sign_in(kc, ACCOUNT_B, oauth_for("b"))
+    switch.save_current(kc)
+    sign_in(kc, ACCOUNT_A, oauth_for("a-unsaved"))
+    result = switch.switch_to(kc, "uuid-bbbb")
+    assert result.outgoing.created and result.outgoing.account.uuid == "uuid-aaaa"
+    assert store.load_login(kc, "uuid-aaaa") == oauth_for("a-unsaved")
+
+
+def test_switch_to_active_account_only_refreshes_saved_copy(two_accounts):
+    kc = two_accounts
+    before = paths.claude_json().read_text()
+    result = switch.switch_to(kc, "uuid-aaaa")
+    assert result.already_active
+    assert paths.claude_json().read_text() == before
+
+
+def test_failed_claude_json_write_restores_keychain(two_accounts, monkeypatch):
+    kc = two_accounts
+    raw_before = kc.items[(LIVE_SERVICE, "macuser")]
+    json_before = paths.claude_json().read_text()
+
+    def broken(block):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(claude_login, "write_oauth_account", broken)
+    with pytest.raises(OSError):
+        switch.switch_to(kc, "uuid-bbbb")
+    assert kc.items[(LIVE_SERVICE, "macuser")] == raw_before
+    assert paths.claude_json().read_text() == json_before
+
+
+def test_failed_keychain_write_leaves_claude_json(two_accounts):
+    kc = two_accounts
+    json_before = paths.claude_json().read_text()
+    kc.fail_writes_to.add(LIVE_SERVICE)
+    with pytest.raises(Exception):
+        switch.switch_to(kc, "uuid-bbbb")
+    assert paths.claude_json().read_text() == json_before
+
+
+def test_missing_target_login_changes_nothing(two_accounts):
+    kc = two_accounts
+    del kc.items[(store.SAVED_SERVICE, "uuid-bbbb")]
+    raw_before = kc.items[(LIVE_SERVICE, "macuser")]
+    with pytest.raises(StoreError):
+        switch.switch_to(kc, "uuid-bbbb")
+    assert kc.items[(LIVE_SERVICE, "macuser")] == raw_before
+
+
+def test_missing_account_details_stops_before_any_write(two_accounts):
+    kc = two_accounts
+    data = json.loads(paths.claude_json().read_text())
+    del data["oauthAccount"]
+    paths.claude_json().write_text(json.dumps(data))
+    raw_before = kc.items[(LIVE_SERVICE, "macuser")]
+    with pytest.raises(LoginError):
+        switch.switch_to(kc, "uuid-bbbb")
+    assert kc.items[(LIVE_SERVICE, "macuser")] == raw_before
+
+
+def test_switch_takes_the_lock(two_accounts, monkeypatch):
+    entered = []
+    real = lock.switch_lock
+
+    def spy(*a, **k):
+        entered.append(True)
+        return real(*a, **k)
+
+    monkeypatch.setattr(switch, "switch_lock", spy)
+    switch.switch_to(two_accounts, "uuid-bbbb")
+    switch.rename("1", "x")
+    switch.forget(two_accounts, "uuid-aaaa")
+    assert len(entered) == 3
+
+
+def test_forget_removes_saved_copy_only(two_accounts):
+    kc = two_accounts
+    live_before = kc.items[(LIVE_SERVICE, "macuser")]
+    removed = switch.forget(kc, "uuid-aaaa")
+    assert removed.uuid == "uuid-aaaa"
+    assert store.load_login(kc, "uuid-aaaa") is None
+    assert AccountStore.load().by_uuid("uuid-aaaa") is None
+    assert kc.items[(LIVE_SERVICE, "macuser")] == live_before
+
+
+def test_switch_when_signed_out_creates_login(kc):
+    sign_in(kc, ACCOUNT_B, oauth_for("b"))
+    switch.save_current(kc)
+    del kc.items[(LIVE_SERVICE, "macuser")]
+    switch.switch_to(kc, "uuid-bbbb")
+    live = [v for (s, _), v in kc.items.items() if s == LIVE_SERVICE]
+    assert json.loads(live[0]) == {"claudeAiOauth": oauth_for("b")}

@@ -58,7 +58,7 @@ def is_loaded() -> bool:
 def start_now() -> bool:
     """Load the agent, which starts the app. False if launchd refused."""
     if is_loaded():
-        subprocess.run(["launchctl", "kickstart", f"{_domain()}/{LABEL}"], capture_output=True, text=True)
+        subprocess.run(["launchctl", "kickstart", "-k", f"{_domain()}/{LABEL}"], capture_output=True, text=True)
         return True
     result = subprocess.run(["launchctl", "bootstrap", _domain(), str(plist_path())], capture_output=True, text=True)
     return result.returncode == 0

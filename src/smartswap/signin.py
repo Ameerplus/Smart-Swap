@@ -21,7 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import claude_login, paths, switch
+from . import claude_cli, claude_login, paths, switch
 from .claude_login import LoginError, service_for
 from .keychain import Keychain
 
@@ -69,8 +69,8 @@ def quiet_runner(command: list[str], env: dict, timeout: float = QUIET_TIMEOUT_S
     return subprocess.CompletedProcess(command, proc.returncode if proc.returncode is not None else 1)
 
 
-def login_command(email: str | None, sso: bool) -> list[str]:
-    command = ["claude", "auth", "login"]
+def login_command(email: str | None, sso: bool, program: str = "claude") -> list[str]:
+    command = [program, "auth", "login"]
     if email:
         command += ["--email", email]
     if sso:
@@ -103,11 +103,8 @@ def sign_in(
     folder.mkdir(mode=0o700)
     service = service_for(folder)
     try:
-        env = {**os.environ, "CLAUDE_CONFIG_DIR": str(folder)}
-        try:
-            result = run(login_command(email, sso), env=env)
-        except FileNotFoundError:
-            raise LoginError("Claude Code's `claude` command was not found. Install Claude Code first.") from None
+        env = claude_cli.env(CLAUDE_CONFIG_DIR=str(folder))
+        result = run(login_command(email, sso, claude_cli.claude()), env=env)
         if result.returncode != 0:
             raise LoginError("The sign-in was stopped or failed, so no account was added.")
         block, oauth = _read_new_login(keychain, folder)

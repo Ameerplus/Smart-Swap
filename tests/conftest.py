@@ -8,6 +8,7 @@ The guard is autouse, so it applies from the first test on:
   redirect the Keychain.
 - Opening a network connection fails the test.
 - The command's Keychain is an in-memory fake.
+- `claude` is found as plain "claude", whatever is installed.
 """
 
 import json
@@ -92,6 +93,10 @@ def _safety_guard(tmp_path, monkeypatch):
 
     fake = MemoryKeychain()
     monkeypatch.setattr(keychain, "default_keychain", lambda: fake)
+    # Tests never depend on where (or whether) Claude Code is installed.
+    from smartswap import claude_cli
+
+    monkeypatch.setattr(claude_cli, "claude", lambda: "claude")
     yield fake
     assert paths.home() != REAL_HOME
 

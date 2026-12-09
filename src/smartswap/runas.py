@@ -24,7 +24,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import claude_login, paths, store
+from . import claude_cli, claude_login, paths, store
 from .files import read_json, write_json_atomic, write_text_atomic
 from .claude_login import service_for
 from .keychain import Keychain
@@ -202,19 +202,14 @@ def run(keychain: Keychain, key: str, claude_args: list[str], runner=subprocess.
     """Run `claude` as the account in this terminal and wait for it to end.
     For the active account that is plain `claude`, with nothing checked out."""
     account = AccountStore.load().find(key)
+    program = claude_cli.claude()
     if account.uuid == (claude_login.read_oauth_account() or {}).get("accountUuid"):
-        try:
-            return runner(["claude", *claude_args], env=dict(os.environ)).returncode
-        except FileNotFoundError:
-            raise StoreError("Claude Code's `claude` command was not found. Install Claude Code first.") from None
+        return runner([program, *claude_args], env=claude_cli.env()).returncode
     pid = os.getpid()
     account = check_out(keychain, key, pid)
     try:
-        env = {**os.environ, "CLAUDE_CONFIG_DIR": str(folder_for(account.uuid))}
-        try:
-            return runner(["claude", *claude_args], env=env).returncode
-        except FileNotFoundError:
-            raise StoreError("Claude Code's `claude` command was not found. Install Claude Code first.") from None
+        env = claude_cli.env(CLAUDE_CONFIG_DIR=str(folder_for(account.uuid)))
+        return runner([program, *claude_args], env=env).returncode
     finally:
         check_in(keychain, account.uuid, pid)
 

@@ -230,8 +230,13 @@ class Worker:
 # Jobs. Each runs on the worker thread and returns what the menu should show.
 
 def _gather() -> dict:
-    items = overview.collect(keychain.default_keychain(), AccountStore.load().accounts)
-    return {"items": items, "at": time.time()}
+    kc = keychain.default_keychain()
+    added = switch.auto_save_active(kc)
+    items = overview.collect(kc, AccountStore.load().accounts)
+    result = {"items": items, "at": time.time()}
+    if added is not None:
+        result["message"] = f"Added account {added.account.label}, the one Claude Code uses."
+    return result
 
 
 def _refresh_job() -> dict:

@@ -89,6 +89,24 @@ def save_current(keychain: Keychain, name: str | None = None) -> SaveResult:
         return _save_live(keychain, AccountStore.load(), live, name)
 
 
+def auto_save_active(keychain: Keychain) -> SaveResult | None:
+    """Save the account Claude Code uses when it is not saved yet, so a new
+    user's first account appears by itself. An account the person removed on
+    purpose is left out. Returns the result when one was added."""
+    block = claude_login.read_oauth_account() or {}
+    uuid = block.get("accountUuid")
+    accounts = AccountStore.load()
+    if not uuid or accounts.by_uuid(uuid) is not None or uuid in accounts.removed:
+        return None
+    with switch_lock():
+        accounts = AccountStore.load()
+        live = claude_login.read_live_login(keychain)
+        block = claude_login.read_oauth_account() or {}
+        if live is None or block.get("accountUuid") != uuid or accounts.by_uuid(uuid) or uuid in accounts.removed:
+            return None
+        return _save_live(keychain, accounts, live)
+
+
 def switch_to(keychain: Keychain, uuid: str) -> SwitchResult:
     """Make the saved account with `uuid` the one Claude Code uses."""
     with switch_lock():

@@ -210,3 +210,21 @@ def test_a_switch_is_recorded_in_history(kc):
     switch.switch_to(kc, "uuid-aaaa")  # already active: not recorded
     entries = history.load()
     assert [(e.from_number, e.to_number) for e in entries] == [(2, 1)]
+
+
+def test_auto_save_adds_the_active_account_once(kc, claude_home):
+    added = switch.auto_save_active(kc)
+    assert added.created and added.account.uuid == "uuid-aaaa"
+    assert switch.auto_save_active(kc) is None
+
+
+def test_auto_save_leaves_out_an_account_removed_on_purpose(kc, claude_home):
+    switch.save_current(kc)
+    switch.forget(kc, "uuid-aaaa")
+    assert switch.auto_save_active(kc) is None and AccountStore.load().accounts == []
+    switch.save_current(kc)  # saving it by hand brings it back for good
+    assert "uuid-aaaa" not in AccountStore.load().removed
+
+
+def test_auto_save_does_nothing_when_signed_out(kc):
+    assert switch.auto_save_active(kc) is None

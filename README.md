@@ -70,11 +70,7 @@ uv tool install ./Smart-Swap
 
    A ⇄ icon appears in the menu bar. It also adds **Smart-Swap** to your Applications folder.
 
-2. **Save the account Claude Code uses now.** In the menu: **More › Add account › From current login**. Or in Terminal:
-
-   ```sh
-   smartswap save
-   ```
+2. **Your first account adds itself.** The menu bar app saves the account Claude Code uses now, within a few seconds. (An account you remove on purpose is not added back by itself; `smartswap save` brings it back.)
 
 3. **Add your other accounts.** In the menu: **More › Add account › Sign in to another account…**. A Terminal window opens and Claude Code's sign-in opens in your browser. Sign in with the other account. Or in Terminal:
 

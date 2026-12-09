@@ -65,8 +65,10 @@ def details_from_oauth_account(block: dict[str, Any]) -> dict[str, str]:
 class AccountStore:
     """The list of saved accounts, loaded from and saved to `accounts.json`."""
 
-    def __init__(self, accounts: list[Account] | None = None):
+    def __init__(self, accounts: list[Account] | None = None, removed: list[str] | None = None):
         self.accounts: list[Account] = accounts or []
+        # Accounts the person removed on purpose, so they are not added back by themselves.
+        self.removed: list[str] = removed or []
 
     @classmethod
     def load(cls) -> "AccountStore":
@@ -75,11 +77,12 @@ class AccountStore:
             accounts = [Account(**item) for item in data.get("accounts", [])]
         except TypeError:
             raise StoreError(f"{paths.accounts_file()} is not in a format Smart-Swap knows.") from None
-        return cls(sorted(accounts, key=lambda a: a.number))
+        removed = [u for u in data.get("removed", []) if isinstance(u, str)]
+        return cls(sorted(accounts, key=lambda a: a.number), removed)
 
     def save(self) -> None:
         paths.ensure_data_dir()
-        data = {"version": FILE_VERSION, "accounts": [asdict(a) for a in self.accounts]}
+        data = {"version": FILE_VERSION, "accounts": [asdict(a) for a in self.accounts], "removed": self.removed}
         write_json_atomic(paths.accounts_file(), data)
 
     def by_uuid(self, uuid: str | None) -> Account | None:
@@ -106,6 +109,8 @@ class AccountStore:
             raise StoreError("Claude Code's account has no UUID in ~/.claude.json.")
         account = self.by_uuid(details["uuid"])
         created = account is None
+        if details["uuid"] in self.removed:
+            self.removed.remove(details["uuid"])
         if account is None:
             account = Account(number=self.next_number(), **details)
             self.accounts.append(account)
@@ -129,6 +134,8 @@ class AccountStore:
 
     def remove(self, account: Account) -> None:
         self.accounts = [a for a in self.accounts if a.uuid != account.uuid]
+        if account.uuid not in self.removed:
+            self.removed.append(account.uuid)
 
 
 def save_login(keychain: Keychain, uuid: str, oauth: dict[str, Any]) -> None:

@@ -78,3 +78,18 @@ def test_next_available_skips_full_unknown_and_disabled():
     assert choose.next_available(candidates, "uuid-a", 90, NOW).uuid == "uuid-e"
     assert choose.next_available([(A, u(10)), (B, u(20)), (C, u(30))], "uuid-b", 90, NOW) is C
     assert choose.next_available([(A, u(10)), (B, u(20)), (C, u(95))], "uuid-b", 90, NOW) is A
+
+
+def test_priority_wins_before_room_left():
+    high = Account(5, "uuid-high", priority=2)
+    assert choose.best_account([(A, u(5)), (high, u(60))], NOW) is high
+    assert choose.best_account([(A, u(5)), (Account(6, "low", priority=-1), u(1))], NOW) is A
+
+
+def test_own_limit_replaces_the_global_one():
+    strict = Account(1, "uuid-a", limit=50)
+    relaxed = Account(2, "uuid-b", limit=99)
+    assert choose.auto_switch_target([(strict, u(55)), (B, u(10))], "uuid-a", 90, NOW) is B
+    assert choose.auto_switch_target([(A, u(55)), (B, u(10))], "uuid-a", 90, NOW) is None
+    assert choose.auto_switch_target([(A, u(95)), (relaxed, u(95))], "uuid-a", 90, NOW) is relaxed
+    assert choose.next_available([(A, u(10)), (Account(2, "uuid-b", limit=20), u(30))], "uuid-a", 90, NOW) is None

@@ -34,18 +34,19 @@ def check_once(keychain: Keychain, now: datetime | None = None, fetch: Fetch = f
     active = overview.active_uuid()
     target = choose.auto_switch_target(candidates, active, settings.limit, now)
     if target is None:
-        active_usage = next((u for a, u in candidates if a.uuid == active), None)
+        active_account, active_usage = next(((a, u) for a, u in candidates if a.uuid == active), (None, None))
         if active_usage is None:
             return CheckResult(None, "Usage of the active account could not be read. No switch made.")
-        if not choose.needs_switch(active_usage, settings.limit, now):
-            return CheckResult(None, f"Under {settings.limit}%. No switch needed.")
+        limit = active_account.limit_or(settings.limit)
+        if not choose.needs_switch(active_usage, limit, now):
+            return CheckResult(None, f"Under {limit:g}%. No switch needed.")
         unknown = sum(1 for a, u in candidates if a.uuid != active and u is None)
         if unknown:
             return CheckResult(
                 None,
-                f"At or over {settings.limit}%, and usage could not be read for {unknown} other "
+                f"At or over {limit:g}%, and usage could not be read for {unknown} other "
                 f"account(s). Staying on this one.",
             )
-        return CheckResult(None, f"Every account is at or over {settings.limit}%. Staying on this one.")
+        return CheckResult(None, "Every other account is disabled or at its limit. Staying on this one.")
     result = switch.switch_to(keychain, target.uuid)
     return CheckResult(result.target, f"Switched to account {result.target.label}.")

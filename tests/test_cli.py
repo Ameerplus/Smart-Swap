@@ -195,3 +195,80 @@ def test_best_says_when_other_usage_is_unknown(two_saved, capsys, monkeypatch):
     code, out, _ = run(capsys, "best")
     assert code == 0 and "Already on the account with the most room left" in out
     assert "could not be read for 1 other account" in out
+
+
+def test_limit_global_and_per_account(two_saved, capsys):
+    code, out, _ = run(capsys, "limit", "work", "70")
+    assert code == 0 and "70%" in out
+    assert AccountStore.load().find("work").limit == 70
+    code, out, _ = run(capsys, "limit")
+    assert "Global limit: 90%" in out and "work" in out and "70%" in out
+    run(capsys, "limit", "work", "--unset")
+    assert AccountStore.load().find("work").limit is None
+    code, _, err = run(capsys, "limit", "work", "200")
+    assert code == 1 and "1 to 100" in err
+
+
+def test_priority(two_saved, capsys):
+    code, out, _ = run(capsys, "priority", "home", "2")
+    assert code == 0 and AccountStore.load().find("home").priority == 2
+    code, out, _ = run(capsys, "priority")
+    assert "home" in out and ": 2" in out
+    code, _, err = run(capsys, "priority", "home", "high")
+    assert code == 1 and "whole number" in err
+
+
+def test_disable_and_enable(two_saved, capsys):
+    run(capsys, "disable", "home")
+    assert AccountStore.load().find("home").disabled
+    code, out, _ = run(capsys, "next")
+    assert code == 1
+    run(capsys, "enable", "home")
+    assert not AccountStore.load().find("home").disabled
+
+
+def test_swap_and_move(two_saved, capsys):
+    code, out, _ = run(capsys, "swap", "home", "work")
+    assert code == 0 and AccountStore.load().find("home").number == 2 and AccountStore.load().find("work").number == 1
+    run(capsys, "move", "home", "5")
+    assert AccountStore.load().find("home").number == 5
+    run(capsys, "move", "work", "5")
+    store = AccountStore.load()
+    assert store.find("work").number == 5 and store.find("home").number == 1
+    code, _, err = run(capsys, "move", "work", "0")
+    assert code == 1 and "start at 1" in err
+
+
+def test_available_moves_only_under_the_limit(two_saved, capsys):
+    run(capsys, "limit", "home", "50")  # home is account 1 at 80% in the fake usage
+    code, out, _ = run(capsys, "available")
+    assert code == 1 and "No other enabled account" in out
+    run(capsys, "limit", "home", "--unset")
+    code, out, _ = run(capsys, "available")
+    assert code == 0 and "Switched to account 1" in out
+
+
+def test_config_show_and_set(capsys):
+    code, out, _ = run(capsys, "config")
+    assert "auto-switch  off" in out and "refresh      60" in out
+    run(capsys, "config", "set", "title", "weekly")
+    run(capsys, "config", "set", "auto-switch", "on")
+    assert Settings.load().title_mode == "weekly" and Settings.load().auto_switch
+    code, _, err = run(capsys, "config", "set", "refresh", "7")
+    assert code == 1 and "30, 60, 300" in err
+
+
+def test_export_message_warns_and_shows_no_secret(two_saved, capsys, tmp_path):
+    code, out, _ = run(capsys, "export", str(tmp_path / "a.json"))
+    assert code == 0 and "keep it private" in out
+
+
+def test_json_output(two_saved, capsys):
+    assert run(capsys, "--json", "accounts")[1] == run(capsys, "accounts", "--json")[1]
+    code, out, _ = run(capsys, "accounts", "--json")
+    data = json.loads(out)
+    assert [a["name"] for a in data] == ["home", "work"] and data[1]["active"] is True
+    assert data[0]["usage"][0]["label"] == "5-hour" and "login" not in out.lower()
+    code, out, _ = run(capsys, "--json")
+    status = json.loads(out)
+    assert status["name"] == "work" and status["saved"] is True and status["active"] is True

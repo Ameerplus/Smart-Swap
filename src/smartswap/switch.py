@@ -117,6 +117,34 @@ def rename(key: str, name: str) -> Account:
         return account
 
 
+def change_account(key: str, change) -> Account:
+    """Find an account by number or name and apply `change` to it, under the lock."""
+    with switch_lock():
+        accounts = AccountStore.load()
+        account = accounts.find(key)
+        change(account)
+        accounts.save()
+        return account
+
+
+def renumber(key: str, number: int) -> tuple[Account, Account | None]:
+    """Give an account a new number. If another account has it, the two swap."""
+    if number < 1:
+        raise StoreError("Account numbers start at 1.")
+    with switch_lock():
+        accounts = AccountStore.load()
+        account = accounts.find(key)
+        other = next((a for a in accounts.accounts if a.number == number), None)
+        if other is account:
+            return account, None
+        if other is not None:
+            other.number = account.number
+        account.number = number
+        accounts.accounts.sort(key=lambda a: a.number)
+        accounts.save()
+        return account, other
+
+
 def set_disabled(uuid: str, disabled: bool) -> Account:
     with switch_lock():
         accounts = AccountStore.load()

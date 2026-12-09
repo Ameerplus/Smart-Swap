@@ -6,6 +6,7 @@ module's own exceptions and printed as one plain line on stderr.
 """
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 from datetime import datetime, timezone
@@ -15,7 +16,7 @@ from .claude_login import LoginError
 from .keychain import KeychainError
 from .lock import LockTimeout
 from .settings import Settings, SettingsError, parse_limit
-from .store import AccountStore, StoreError
+from .store import Account, AccountStore, StoreError
 from .switch import SwitchResult
 from .usage import UsageError
 
@@ -49,6 +50,11 @@ def cmd_status(args: argparse.Namespace) -> int:
         print("Claude Code is not signed in. Run `claude` and sign in.")
         return 1
     account = AccountStore.load().by_uuid(block.get("accountUuid"))
+    if args.json:
+        usage, error = overview.live_usage(kc)
+        item = overview.AccountUsage(account or Account(0, block.get("accountUuid", ""), block.get("emailAddress", "")), True, usage, error)
+        print(json.dumps({**display.account_data(item, _now()), "saved": account is not None}, indent=2))
+        return 0
     if account is None:
         print(f"Active: {block.get('emailAddress') or 'unknown account'} (not saved yet; run `smartswap save`)")
     else:
@@ -61,6 +67,11 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def cmd_accounts(args: argparse.Namespace) -> int:
     accounts = AccountStore.load().accounts
+    if args.json:
+        now = _now()
+        items = overview.collect(keychain.default_keychain(), accounts) if accounts else []
+        print(json.dumps([display.account_data(item, now) for item in items], indent=2))
+        return 0
     if not accounts:
         print("No saved accounts yet. Sign in with Claude Code, then run `smartswap save`.")
         return 0
@@ -155,9 +166,147 @@ def cmd_auto(args: argparse.Namespace) -> int:
 
 def cmd_limit(args: argparse.Namespace) -> int:
     settings = Settings.load()
-    settings.limit = parse_limit(args.percent)
-    settings.save()
-    print(f"Auto-switch limit set to {settings.limit}%.")
+    values = args.values
+    if not values and not args.unset:
+        print(f"Global limit: {settings.limit}%.")
+        for account in AccountStore.load().accounts:
+            if account.limit is not None:
+                print(f"  {account.label}: {account.limit}%")
+        return 0
+    if args.unset:
+        if len(values) != 1:
+            raise SettingsError("Use `smartswap limit <account> --unset`.")
+        account = switch.change_account(values[0], lambda a: setattr(a, "limit", None))
+        print(f"Account {account.label} now uses the global limit ({settings.limit}%).")
+        return 0
+    if len(values) == 1:
+        settings.limit = parse_limit(values[0])
+        settings.save()
+        print(f"Auto-switch limit set to {settings.limit}%.")
+        return 0
+    if len(values) == 2:
+        percent = parse_limit(values[1])
+        account = switch.change_account(values[0], lambda a: setattr(a, "limit", percent))
+        print(f"Account {account.label} now switches away at {percent}%.")
+        return 0
+    raise SettingsError("Use `smartswap limit <percent>` or `smartswap limit <account> <percent>`.")
+
+
+def cmd_priority(args: argparse.Namespace) -> int:
+    if args.account is None:
+        for account in AccountStore.load().accounts:
+            print(f"  {account.label}: {account.priority}")
+        return 0
+    if args.tier is None:
+        raise SettingsError("Use `smartswap priority <account> <whole number>`. Higher goes first; the default is 0.")
+    try:
+        tier = int(args.tier)
+    except ValueError:
+        raise SettingsError("A priority is a whole number, for example 1 or -1. Higher goes first.") from None
+    account = switch.change_account(args.account, lambda a: setattr(a, "priority", tier))
+    print(f"Account {account.label} now has priority {tier}.")
+    return 0
+
+
+def cmd_enable(args: argparse.Namespace) -> int:
+    disable = args.command == "disable"
+    account = switch.change_account(args.account, lambda a: setattr(a, "disabled", disable))
+    if disable:
+        print(f"Account {account.label} is disabled. Next, best and auto-switch skip it.")
+    else:
+        print(f"Account {account.label} is enabled.")
+    return 0
+
+
+def cmd_swap(args: argparse.Namespace) -> int:
+    target = AccountStore.load().find(args.second)
+    first, second = switch.renumber(args.first, target.number)
+    if second is None:
+        print("That is the same account. Nothing changed.")
+    else:
+        print(f"Swapped: {first.label} and {second.label}.")
+    return 0
+
+
+def cmd_move(args: argparse.Namespace) -> int:
+    try:
+        number = int(args.number)
+    except ValueError:
+        raise StoreError("An account number is a whole number, for example 3.") from None
+    account, other = switch.renumber(args.account, number)
+    print(f"Account {account.label}." + (f" Account {other.label} took its old number." if other else ""))
+    return 0
+
+
+def cmd_available(args: argparse.Namespace) -> int:
+    kc = keychain.default_keychain()
+    gathered = overview.collect(kc, AccountStore.load().accounts)
+    candidates = [(item.account, item.usage) for item in gathered]
+    target = choose.next_available(candidates, overview.active_uuid(), Settings.load().limit, _now())
+    if target is None:
+        print("No other enabled account is under its limit right now.")
+        return 1
+    _report_switch(switch.switch_to(kc, target.uuid))
+    return 0
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from . import transfer
+
+    count = transfer.export(keychain.default_keychain(), Path(args.path).expanduser(), args.account)
+    print(f"Exported {count} account(s) to {args.path}. The file holds working logins: keep it private and delete it when done.")
+    return 0
+
+
+def cmd_import(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from . import transfer
+
+    added, skipped = transfer.import_file(keychain.default_keychain(), Path(args.path).expanduser(), args.force)
+    print(f"Imported {added} account(s)." + (f" Skipped {skipped} already saved; use --force to replace them." if skipped else ""))
+    return 0
+
+
+SETTING_NAMES = {
+    "auto-switch": "auto_switch",
+    "limit": "limit",
+    "show-name": "show_name",
+    "title": "title_mode",
+    "show-models": "show_models",
+    "refresh": "refresh_seconds",
+}
+
+
+def cmd_config(args: argparse.Namespace) -> int:
+    from .settings import REFRESH_CHOICES, TITLE_MODES
+
+    settings = Settings.load()
+    if args.action == "set":
+        if args.key not in SETTING_NAMES or args.value is None:
+            raise SettingsError(f"Use `smartswap config set <name> <value>`. Names: {', '.join(SETTING_NAMES)}.")
+        field, value = SETTING_NAMES[args.key], args.value.strip().lower()
+        if field in ("auto_switch", "show_name", "show_models"):
+            if value not in ("on", "off"):
+                raise SettingsError(f"{args.key} is on or off.")
+            setattr(settings, field, value == "on")
+        elif field == "limit":
+            settings.limit = parse_limit(value)
+        elif field == "title_mode":
+            if value not in TITLE_MODES:
+                raise SettingsError(f"title is one of: {', '.join(TITLE_MODES)}.")
+            settings.title_mode = value
+        else:
+            if not value.isdigit() or int(value) not in REFRESH_CHOICES:
+                raise SettingsError(f"refresh is one of: {', '.join(map(str, REFRESH_CHOICES))} (seconds).")
+            settings.refresh_seconds = int(value)
+        settings.save()
+    for name, field in SETTING_NAMES.items():
+        value = getattr(settings, field)
+        shown = ("on" if value else "off") if isinstance(value, bool) else value
+        print(f"{name:<12} {shown}")
     return 0
 
 
@@ -190,9 +339,12 @@ def cmd_menubar(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="smartswap", description="Switch Claude Code between saved Claude accounts.")
     parser.set_defaults(func=cmd_status)
+    parser.add_argument("--json", action="store_true", help="machine-readable output for status and accounts")
     sub = parser.add_subparsers(title="commands", metavar="<command>")
 
-    sub.add_parser("accounts", help="list saved accounts with usage").set_defaults(func=cmd_accounts)
+    p = sub.add_parser("accounts", help="list saved accounts with usage")
+    p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="machine-readable output")
+    p.set_defaults(func=cmd_accounts)
 
     p = sub.add_parser("save", help="save the account Claude Code is signed in to")
     p.add_argument("name", nargs="?", help="a short name for it")
@@ -225,9 +377,50 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("state", nargs="?", choices=["on", "off", "status"], default="status")
     p.set_defaults(func=cmd_auto)
 
-    p = sub.add_parser("limit", help="set the auto-switch limit")
-    p.add_argument("percent", help="a whole number from 1 to 100")
+    p = sub.add_parser("limit", help="show or set the auto-switch limit, globally or for one account")
+    p.add_argument("values", nargs="*", metavar="[account] percent", help="a whole number from 1 to 100")
+    p.add_argument("--unset", action="store_true", help="make the account use the global limit again")
     p.set_defaults(func=cmd_limit)
+
+    p = sub.add_parser("priority", help="show priorities, or set one (higher goes first; default 0)")
+    p.add_argument("account", nargs="?", help="account number or name")
+    p.add_argument("tier", nargs="?", help="a whole number")
+    p.set_defaults(func=cmd_priority)
+
+    for command, text in (("disable", "keep an account but skip it when switching"), ("enable", "use a disabled account again")):
+        p = sub.add_parser(command, help=text)
+        p.add_argument("account", help="account number or name")
+        p.set_defaults(func=cmd_enable, command=command)
+
+    p = sub.add_parser("swap", help="exchange two accounts' numbers")
+    p.add_argument("first")
+    p.add_argument("second")
+    p.set_defaults(func=cmd_swap)
+
+    p = sub.add_parser("move", help="give an account a number (swaps if taken)")
+    p.add_argument("account")
+    p.add_argument("number")
+    p.set_defaults(func=cmd_move)
+
+    sub.add_parser(
+        "available", help="switch to the next enabled account that is under its limit"
+    ).set_defaults(func=cmd_available)
+
+    p = sub.add_parser("export", help="save accounts to a file, for example for another Mac")
+    p.add_argument("path")
+    p.add_argument("--account", help="export only this account")
+    p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("import", help="add accounts from an export file")
+    p.add_argument("path")
+    p.add_argument("--force", action="store_true", help="replace accounts that are already saved")
+    p.set_defaults(func=cmd_import)
+
+    p = sub.add_parser("config", help="show settings, or change one")
+    p.add_argument("action", nargs="?", choices=["show", "set"], default="show")
+    p.add_argument("key", nargs="?")
+    p.add_argument("value", nargs="?")
+    p.set_defaults(func=cmd_config)
 
     p = sub.add_parser("menubar", help="run the menu bar app, now and at login")
     p.add_argument("action", choices=["start", "stop", "status", "run"])

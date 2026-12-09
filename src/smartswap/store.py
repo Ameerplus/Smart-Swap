@@ -39,6 +39,13 @@ class Account:
     oauth_account: dict[str, Any] = field(default_factory=dict)
     # A disabled account stays saved but is skipped by next, best and auto-switch.
     disabled: bool = False
+    # Its own auto-switch limit; None means the global one.
+    limit: int | None = None
+    # Higher goes first when choosing an account; default 0.
+    priority: int = 0
+
+    def limit_or(self, default: float) -> float:
+        return default if self.limit is None else self.limit
 
     @property
     def label(self) -> str:

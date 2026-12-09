@@ -3,6 +3,9 @@
 "Room left" on an account is 100 minus its highest live figure (5-hour,
 weekly or any per-model window). A window whose reset time has passed does
 not count, because it has already started again from zero.
+
+An account's own limit, when set, replaces the global one for that account.
+A higher priority wins before room left is compared.
 """
 
 from collections.abc import Sequence
@@ -15,16 +18,16 @@ Candidate = tuple[Account, Usage | None]
 
 
 def best_account(candidates: Sequence[Candidate], now: datetime) -> Account | None:
-    """The account with the most room left. Accounts with unknown usage are
-    skipped. A tie goes to the lower account number."""
+    """The enabled account with the highest priority, then the most room left.
+    Accounts with unknown usage are skipped. A tie goes to the lower number."""
     known = [
-        (usage.highest(now), account.number, account)
+        (-account.priority, usage.highest(now), account.number, account)
         for account, usage in candidates
         if usage is not None and not account.disabled
     ]
     if not known:
         return None
-    return min(known, key=lambda item: (item[0], item[1]))[2]
+    return min(known, key=lambda item: item[:3])[3]
 
 
 def next_account(accounts: Sequence[Account], active_uuid: str | None) -> Account | None:
@@ -42,8 +45,12 @@ def next_account(accounts: Sequence[Account], active_uuid: str | None) -> Accoun
 
 
 def needs_switch(usage: Usage | None, limit: float, now: datetime) -> bool:
-    """True when the active account's highest live figure has reached `limit`."""
+    """True when the highest live figure has reached `limit`."""
     return usage is not None and usage.highest(now) >= limit
+
+
+def _under_own_limit(account: Account, usage: Usage | None, limit: float, now: datetime) -> bool:
+    return usage is not None and not account.disabled and usage.highest(now) < account.limit_or(limit)
 
 
 def auto_switch_target(
@@ -51,30 +58,21 @@ def auto_switch_target(
 ) -> Account | None:
     """The account auto-switch should move to, or None to stay.
 
-    It moves only when the active account has reached `limit`, and only to an
-    account that is still under it. Of those, it picks the one with the most
-    room left.
+    It moves only when the active account has reached its limit, and only to
+    an enabled account still under its own limit. Of those it picks the best.
     """
-    active_usage = next((usage for account, usage in candidates if account.uuid == active_uuid), None)
-    if not needs_switch(active_usage, limit, now):
+    active = next(((a, u) for a, u in candidates if a.uuid == active_uuid), None)
+    if active is None or not needs_switch(active[1], active[0].limit_or(limit), now):
         return None
-    under_limit = [
-        (account, usage)
-        for account, usage in candidates
-        if account.uuid != active_uuid and usage is not None and usage.highest(now) < limit
-    ]
-    return best_account(under_limit, now)
+    under = [(a, u) for a, u in candidates if a.uuid != active_uuid and _under_own_limit(a, u, limit, now)]
+    return best_account(under, now)
 
 
 def next_available(
     candidates: Sequence[Candidate], active_uuid: str | None, limit: float, now: datetime
 ) -> Account | None:
     """The next account by number after the active one, wrapping round, that is
-    enabled and known to be under `limit`."""
-    usable = {
-        account.uuid
-        for account, usage in candidates
-        if usage is not None and not account.disabled and usage.highest(now) < limit
-    }
-    accounts = [account for account, _ in candidates if account.uuid in usable or account.uuid == active_uuid]
+    enabled and known to be under its limit."""
+    usable = {a.uuid for a, u in candidates if _under_own_limit(a, u, limit, now)}
+    accounts = [a for a, _ in candidates if a.uuid in usable or a.uuid == active_uuid]
     return next_account(accounts, active_uuid)

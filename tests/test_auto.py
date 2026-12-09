@@ -44,7 +44,7 @@ def test_stays_when_under_limit_or_all_full(saved):
     Settings(auto_switch=True, limit=90).save()
     assert auto.check_once(saved, NOW, fetch_with({"a": 50, "b": 0})).switched_to is None
     result = auto.check_once(saved, NOW, fetch_with({"a": 95, "b": 92}))
-    assert result.switched_to is None and "Every account" in result.message
+    assert result.switched_to is None and "Every other account" in result.message
     assert overview.active_uuid() == "uuid-aaaa"
 
 
@@ -59,4 +59,4 @@ def test_unknown_usage_is_not_called_full(saved):
     result = auto.check_once(saved, NOW, fetch)
     assert result.switched_to is None
     assert "could not be read for 1 other account" in result.message
-    assert "Every account" not in result.message
+    assert "Every other account" not in result.message

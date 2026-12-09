@@ -51,3 +51,29 @@ def account_heading(account: Account, active: bool) -> str:
 
 def account_block(item: AccountUsage, now: datetime) -> list[str]:
     return [account_heading(item.account, item.active), *usage_lines(item.usage, item.error, now)]
+
+
+def account_data(item: AccountUsage, now: datetime) -> dict:
+    """One account for `--json` output. Never holds a token."""
+    account = item.account
+    windows = []
+    if item.usage is not None:
+        for w in item.usage.windows:
+            windows.append({
+                "label": w.label,
+                "percent": w.percent,
+                "resets_at": w.resets_at.isoformat() if w.resets_at else None,
+                "live": w.is_live(now),
+            })
+    return {
+        "number": account.number,
+        "name": account.name or None,
+        "email": account.email,
+        "organization": account.org_name or None,
+        "active": item.active,
+        "disabled": account.disabled,
+        "limit": account.limit,
+        "priority": account.priority,
+        "usage": windows if item.usage is not None else None,
+        "error": item.error,
+    }

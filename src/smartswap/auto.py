@@ -30,7 +30,7 @@ def check_once(keychain: Keychain, now: datetime | None = None, fetch: Fetch = f
     now = now or datetime.now(timezone.utc)
     accounts = AccountStore.load().accounts
     gathered = overview.collect(keychain, accounts, fetch)
-    candidates = [(item.account, item.usage) for item in gathered]
+    candidates = overview.candidates(gathered)
     active = overview.active_uuid()
     target = choose.auto_switch_target(candidates, active, settings.limit, now)
     if target is None:

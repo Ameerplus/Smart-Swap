@@ -112,3 +112,8 @@ def test_keep_last_known_after_a_failed_read():
     assert kept[0].usage is old[0].usage and kept[0].error is None and kept[0].active
     assert kept[1].usage is new[1].usage
     assert mm.keep_last_known([AccountUsage(a, True, None, "x")], [])[0].error == "x"
+
+
+def test_in_run_shows_on_the_block():
+    item = AccountUsage(Account(1, "u", "a@b.c"), False, usage(1, 1, 1), None, True)
+    assert mm.block(item, NOW).in_run is True

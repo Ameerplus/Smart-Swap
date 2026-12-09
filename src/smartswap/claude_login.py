@@ -11,9 +11,11 @@ Smart-Swap changes only `claudeAiOauth` in the first and only `oauthAccount`
 in the second. Everything else in both stays exactly as Claude Code wrote it.
 """
 
+import hashlib
 import json
 import os
 import stat
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,6 +26,13 @@ from .keychain import Keychain
 LIVE_SERVICE = "Claude Code-credentials"
 OAUTH_KEY = "claudeAiOauth"
 ACCOUNT_KEY = "oauthAccount"
+
+
+def service_for(folder) -> str:
+    """The Keychain item Claude Code uses when `CLAUDE_CONFIG_DIR` is `folder`:
+    the usual name plus `-` and the first 8 hex digits of SHA-256 of the path."""
+    text = unicodedata.normalize("NFC", str(folder))
+    return f"{LIVE_SERVICE}-{hashlib.sha256(text.encode()).hexdigest()[:8]}"
 
 
 class LoginError(Exception):

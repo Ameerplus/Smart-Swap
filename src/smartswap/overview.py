@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from . import claude_login, renew
+from . import claude_login, renew, runas
 from .keychain import Keychain
 from .renew import RenewError
 from .store import Account
@@ -25,6 +25,18 @@ class AccountUsage:
     active: bool
     usage: Usage | None = None
     error: str | None = None
+    # Its login is held by `smartswap run` in a terminal, so it cannot be switched to.
+    in_run: bool = False
+
+
+def candidates(items: list[AccountUsage]) -> list[tuple[Account, Usage | None]]:
+    """(account, usage) pairs that switching may choose from: not held by a run."""
+    return [(item.account, item.usage) for item in items if not item.in_run]
+
+
+def switchable(accounts: list[Account]) -> list[Account]:
+    held = runas.checked_out()
+    return [a for a in accounts if a.uuid not in held]
 
 
 def active_uuid() -> str | None:
@@ -51,7 +63,9 @@ def live_usage(keychain: Keychain, fetch: Fetch = fetch_usage) -> tuple[Usage | 
 def collect(
     keychain: Keychain, accounts: list[Account], fetch: Fetch = fetch_usage, renewer: Renew = renew.renew_if_needed
 ) -> list[AccountUsage]:
+    runas.reclaim(keychain)  # check in runs that ended without doing it
     current = active_uuid()
+    held = runas.checked_out()
     results = []
     for account in accounts:
         if account.uuid == current:
@@ -61,5 +75,5 @@ def collect(
                 usage, error = _usage_or_error(renewer(keychain, account.uuid), fetch)
             except RenewError as failure:
                 usage, error = None, str(failure)
-        results.append(AccountUsage(account, account.uuid == current, usage, error))
+        results.append(AccountUsage(account, account.uuid == current, usage, error, account.uuid in held))
     return results

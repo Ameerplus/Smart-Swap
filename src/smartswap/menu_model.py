@@ -6,7 +6,7 @@ under 70% is fine, 70-89% is getting low, 90% or more is almost out. A window
 whose reset time has passed does not count.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from .display import duration
@@ -85,6 +85,7 @@ class Block:
     heading: str
     active: bool
     disabled: bool = False
+    in_run: bool = False
     meters: list[Meter] = field(default_factory=list)
     message: str | None = None
 
@@ -97,7 +98,13 @@ def heading(item: AccountUsage) -> str:
 
 
 def block(item: AccountUsage, now: datetime) -> Block:
-    result = Block(uuid=item.account.uuid, heading=heading(item), active=item.active, disabled=item.account.disabled)
+    result = Block(
+        uuid=item.account.uuid,
+        heading=heading(item),
+        active=item.active,
+        disabled=item.account.disabled,
+        in_run=item.in_run,
+    )
     if item.usage is None:
         result.message = item.error or "Usage unknown."
         return result
@@ -125,7 +132,7 @@ def keep_last_known(new: list[AccountUsage], old: list[AccountUsage]) -> list[Ac
     kept = []
     for item in new:
         if item.usage is None and item.account.uuid in previous:
-            item = AccountUsage(item.account, item.active, previous[item.account.uuid], None)
+            item = replace(item, usage=previous[item.account.uuid], error=None)
         kept.append(item)
     return kept
 

@@ -125,7 +125,7 @@ def cmd_use(args: argparse.Namespace) -> int:
 
 
 def cmd_next(args: argparse.Namespace) -> int:
-    target = choose.next_account(AccountStore.load().accounts, overview.active_uuid())
+    target = choose.next_account(overview.switchable(AccountStore.load().accounts), overview.active_uuid())
     if target is None:
         print("There is no other saved account. Sign in to another one and run `smartswap save`.")
         return 1
@@ -137,7 +137,7 @@ def cmd_best(args: argparse.Namespace) -> int:
     kc = keychain.default_keychain()
     accounts = AccountStore.load().accounts
     gathered = overview.collect(kc, accounts)
-    target = choose.best_account([(item.account, item.usage) for item in gathered], _now())
+    target = choose.best_account(overview.candidates(gathered), _now())
     if target is None:
         print("Could not read usage for any saved account. Run `smartswap accounts` to see why.")
         return 1
@@ -258,13 +258,67 @@ def cmd_move(args: argparse.Namespace) -> int:
 def cmd_available(args: argparse.Namespace) -> int:
     kc = keychain.default_keychain()
     gathered = overview.collect(kc, AccountStore.load().accounts)
-    candidates = [(item.account, item.usage) for item in gathered]
+    candidates = overview.candidates(gathered)
     target = choose.next_available(candidates, overview.active_uuid(), Settings.load().limit, _now())
     if target is None:
         print("No other enabled account is under its limit right now.")
         return 1
     _report_switch(switch.switch_to(kc, target.uuid))
     return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from . import folders, runas
+
+    words = list(args.words)
+    key = None
+    if words and words[0] != "--" and not words[0].startswith("-"):
+        key, words = words[0], words[1:]
+    extra = words[1:] if words[:1] == ["--"] else words
+    if key is None:
+        linked = folders.account_for(Path.cwd())
+        if linked is None:
+            raise StoreError("This folder is not linked to an account. Use `smartswap run <account>` or `smartswap map <account>`.")
+        account = AccountStore.load().by_uuid(linked[1])
+        if account is None:
+            raise StoreError(f"{linked[0]} is linked to an account that is no longer saved. Run `smartswap unmap {linked[0]}`.")
+        key = str(account.number)
+    return runas.run(keychain.default_keychain(), key, extra)
+
+
+def cmd_map(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from . import folders
+
+    if args.account is None:
+        accounts = {a.uuid: a for a in AccountStore.load().accounts}
+        linked = folders.load()
+        if not linked:
+            print("No folders are linked to an account. Use `smartswap map <account> [folder]`.")
+        for folder, uuid in sorted(linked.items()):
+            account = accounts.get(uuid)
+            print(f"{folder}  →  {account.label if account else 'an account that is no longer saved'}")
+        return 0
+    account = AccountStore.load().find(args.account)
+    folder = folders.link(Path(args.folder or "."), account.uuid)
+    print(f"{folder} now uses account {account.label} with `smartswap run`.")
+    return 0
+
+
+def cmd_unmap(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from . import folders
+
+    folder = Path(args.folder or ".").expanduser().resolve()
+    if folders.unlink(folder):
+        print(f"{folder} is no longer linked to an account.")
+        return 0
+    print(f"{folder} was not linked to an account.")
+    return 1
 
 
 def cmd_export(args: argparse.Namespace) -> int:
@@ -428,6 +482,22 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "available", help="switch to the next enabled account that is under its limit"
     ).set_defaults(func=cmd_available)
+
+    p = sub.add_parser("run", help="run Claude Code as an account in this terminal only")
+    p.add_argument(
+        "words", nargs=argparse.REMAINDER, metavar="[account] [-- claude arguments]",
+        help="account number or name (left out: the folder's linked account), then -- and arguments for claude",
+    )
+    p.set_defaults(func=cmd_run)
+
+    p = sub.add_parser("map", help="link a folder to an account for `smartswap run`, or list links")
+    p.add_argument("account", nargs="?")
+    p.add_argument("folder", nargs="?", help="defaults to this folder")
+    p.set_defaults(func=cmd_map)
+
+    p = sub.add_parser("unmap", help="remove a folder's link")
+    p.add_argument("folder", nargs="?", help="defaults to this folder")
+    p.set_defaults(func=cmd_unmap)
 
     p = sub.add_parser("export", help="save accounts to a file, for example for another Mac")
     p.add_argument("path")

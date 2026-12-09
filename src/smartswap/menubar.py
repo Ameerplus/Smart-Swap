@@ -178,6 +178,8 @@ def account_title(block: menu_model.Block) -> NSAttributedString:
         out.appendAttributedString_(_text("  Active", _font(12, NSFontWeightSemibold), NSColor.systemBlueColor(), plain))
     if block.disabled:
         out.appendAttributedString_(_text("  Disabled", _font(12), NSColor.secondaryLabelColor(), plain))
+    if block.in_run:
+        out.appendAttributedString_(_text("  In a terminal", _font(12), NSColor.secondaryLabelColor(), plain))
     style = _line_style(True)
     small = _font(12)
     for meter in block.meters:
@@ -238,7 +240,7 @@ def _refresh_job() -> dict:
     settings = Settings.load()
     if not settings.auto_switch:
         return result
-    candidates = [(item.account, item.usage) for item in result["items"]]
+    candidates = overview.candidates(result["items"])
     target = choose.auto_switch_target(
         candidates, overview.active_uuid(), settings.limit, datetime.now(timezone.utc)
     )
@@ -269,7 +271,7 @@ def _now() -> datetime:
 
 
 def _candidates(items) -> list:
-    return [(item.account, item.usage) for item in items]
+    return overview.candidates(items)
 
 
 def _pick_best(items) -> str | None:
@@ -278,7 +280,7 @@ def _pick_best(items) -> str | None:
 
 
 def _pick_rotate(items) -> str | None:
-    target = choose.next_account([item.account for item in items], overview.active_uuid())
+    target = choose.next_account([i.account for i in items if not i.in_run], overview.active_uuid())
     return target.uuid if target else None
 
 

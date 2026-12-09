@@ -8,27 +8,20 @@ private folder, copies the new login into its own storage, then deletes the
 temporary Keychain item and folder. The active login is never read or written.
 """
 
-import hashlib
 import json
 import os
 import shutil
 import subprocess
-import unicodedata
 import uuid as uuidlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from . import claude_login, paths, switch
-from .claude_login import LoginError
+from .claude_login import LoginError, service_for
 from .keychain import Keychain
 
 Runner = Callable[..., subprocess.CompletedProcess]
-
-
-def service_for(folder: Path) -> str:
-    text = unicodedata.normalize("NFC", str(folder))
-    return f"{claude_login.LIVE_SERVICE}-{hashlib.sha256(text.encode()).hexdigest()[:8]}"
 
 
 def login_command(email: str | None, sso: bool) -> list[str]:

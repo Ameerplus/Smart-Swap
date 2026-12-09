@@ -24,7 +24,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from . import claude_login, history, paths, store
+from . import claude_login, history, paths, runas, store
 from .files import read_json, write_json_atomic
 from .keychain import Keychain, KeychainError
 from .lock import switch_lock
@@ -155,6 +155,9 @@ def renew_if_needed(keychain: Keychain, uuid: str, post: Post = post_refresh) ->
     """Return the saved login for `uuid`, renewed first when it is about to
     expire. Returns the login unchanged when renewal is not needed or not
     allowed yet. Raises RenewError with a message to show when it failed."""
+    held = runas.held_login(keychain, uuid)
+    if held is not None:
+        return held  # a run holds it; Claude Code there renews it
     saved = store.load_login(keychain, uuid)
     if saved is None or not needs_renewal(saved, _now_ms()):
         return saved

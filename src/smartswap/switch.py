@@ -20,7 +20,7 @@ No step here refreshes a token or touches the network.
 import getpass
 from dataclasses import dataclass
 
-from . import claude_login, history, store
+from . import claude_login, history, runas, store
 from .claude_login import LiveLogin, LoginError
 from .keychain import Keychain
 from .lock import switch_lock
@@ -96,6 +96,10 @@ def switch_to(keychain: Keychain, uuid: str) -> SwitchResult:
         target = accounts.by_uuid(uuid)
         if target is None:
             raise StoreError("That account is no longer saved. Run `smartswap accounts` to see the list.")
+        if target.uuid in runas.checked_out():
+            raise StoreError(
+                f"Account {target.label} is in use by `smartswap run` in another terminal. Close that first."
+            )
         target_oauth = store.load_login(keychain, target.uuid)
         if target_oauth is None:
             raise StoreError(
@@ -178,6 +182,8 @@ def forget(keychain: Keychain, uuid: str) -> Account:
         account = accounts.by_uuid(uuid)
         if account is None:
             raise StoreError("That account is no longer saved.")
+        if account.uuid in runas.checked_out():
+            raise StoreError(f"Account {account.label} is in use by `smartswap run`. Close that terminal first.")
         store.delete_login(keychain, account.uuid)
         accounts.remove(account)
         accounts.save()

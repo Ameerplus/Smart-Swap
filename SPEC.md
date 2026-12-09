@@ -116,6 +116,12 @@ What this means:
 - An open window picks up a switch. It does not write the old account's login back over the new one, so one account's login is not filed under another's UUID.
 - Usage reads can be refused with status 429 when they come too often (seen during this test, which made extra reads). The menu keeps the last figures it had when a read fails.
 
+### Signing in to another account (measured 2026-12-09, Claude Code 2.1.332)
+
+How it was found: the installed binary names its Keychain item `Claude Code` + `-credentials` + a suffix. With `CLAUDE_CONFIG_DIR` set, the suffix is `-` and the first 8 hex digits of the SHA-256 of the folder path (NFC). It then writes `oauthAccount` to `<folder>/.claude.json`. `claude auth login` takes `--email` and `--sso`.
+
+How it was confirmed: the author chose Sign in to another account in the menu and signed in as an account that was already saved. Before and after, a one-way fingerprint of the live Keychain value was identical, and `~/.claude.json` still named the active account. The saved copy of the signed-in account was replaced. Anthropic's profile endpoint (`account.email`) said the new login belonged to that account, and usage read with it. The temporary folder and Keychain item were gone afterwards.
+
 ### Not yet confirmed
 
 Nothing open at the moment. Record each new answer here with how it was measured.

@@ -106,12 +106,19 @@ What came back: status 200 in 0.5 s. Keys `access_token`, `refresh_token`, `expi
 - `refresh_token_expires_in` was 13.52 days, the same as the time left before the renewal. A renewal does not move the refresh token's end date, so an account needs a fresh sign-in by then (seen once; check again after a later sign-in).
 - `scope` came back unchanged.
 
+### Switching while Claude Code is open (measured 2026-12-09, Claude Code 2.1.332)
+
+How it was found: the installed binary saves a renewed login with a compare-and-swap. Under a lock it re-reads the Keychain item and writes the new tokens only if the stored `claudeAiOauth.refreshToken` is still the one it sent (or empty). Otherwise it keeps the stored login ("adopted sibling") and reloads it. After a renewal it merges profile fields into the `oauthAccount` it reads from `~/.claude.json` at that moment.
+
+How it was confirmed, with many Claude Code windows open: Smart-Swap switched from account 3 to account 2. The author sent a message in a window that was open before the switch, and it answered without an error. Account 3's 5-hour figure did not move (1.3 before and after), so that window no longer used account 3. Eight minutes later, Anthropic's profile endpoint still said the Keychain login belonged to the account `~/.claude.json` named. Every saved copy belonged to its own account, and the connector logins were kept. Smart-Swap then switched back to account 3 with the same result.
+
+What this means:
+- An open window picks up a switch. It does not write the old account's login back over the new one, so one account's login is not filed under another's UUID.
+- Usage reads can be refused with status 429 when they come too often (seen during this test, which made extra reads). The menu keeps the last figures it had when a read fails.
+
 ### Not yet confirmed
 
-Measure before relying on these:
-- whether a running Claude Code picks up a switched login, and how quickly.
-
-Record each answer here with how it was measured.
+Nothing open at the moment. Record each new answer here with how it was measured.
 
 ## Safety rules (logins are at stake)
 

@@ -102,3 +102,13 @@ def test_header_text():
 def test_disabled_shows_on_the_block():
     block = mm.block(AccountUsage(Account(1, "u", "a@b.c", disabled=True), False, usage(1, 1, 1)), NOW)
     assert block.disabled is True
+
+
+def test_keep_last_known_after_a_failed_read():
+    a, b = Account(1, "a"), Account(2, "b")
+    old = [AccountUsage(a, True, usage(10, 10, 10)), AccountUsage(b, False, usage(20, 20, 20))]
+    new = [AccountUsage(a, True, None, "Anthropic answered with status 429."), AccountUsage(b, False, usage(30, 30, 30))]
+    kept = mm.keep_last_known(new, old)
+    assert kept[0].usage is old[0].usage and kept[0].error is None and kept[0].active
+    assert kept[1].usage is new[1].usage
+    assert mm.keep_last_known([AccountUsage(a, True, None, "x")], [])[0].error == "x"

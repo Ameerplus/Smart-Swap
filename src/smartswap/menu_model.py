@@ -117,6 +117,19 @@ def blocks(items: list[AccountUsage], now: datetime) -> list[Block]:
     return [block(item, now) for item in items]
 
 
+def keep_last_known(new: list[AccountUsage], old: list[AccountUsage]) -> list[AccountUsage]:
+    """When a read fails for an account that had usage before, keep the old
+    figures, so a refused or failed read does not blank the menu. A window
+    whose reset time has passed still stops counting, as everywhere else."""
+    previous = {item.account.uuid: item.usage for item in old if item.usage is not None}
+    kept = []
+    for item in new:
+        if item.usage is None and item.account.uuid in previous:
+            item = AccountUsage(item.account, item.active, previous[item.account.uuid], None)
+        kept.append(item)
+    return kept
+
+
 def active_usage(items: list[AccountUsage]) -> Usage | None:
     for item in items:
         if item.active:

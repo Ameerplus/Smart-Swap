@@ -343,7 +343,7 @@ class Controller(NSObject):
     def deliver(self, result: dict):
         self.pending -= 1
         if "items" in result:
-            self.items = result["items"]
+            self.items = menu_model.keep_last_known(result["items"], self.items)
             self.updated_at = result["at"]
         self.message = result.get("message")
         self.update_status()

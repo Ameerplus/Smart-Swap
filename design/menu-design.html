@@ -1,0 +1,171 @@
+<title>Smart-Swap New Look</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design proposal
+   IDEA the real macOS menu bar and its drop-down, drawn at true size
+   PICTURE the new drop-down menu, with live-looking usage meters
+   COLOUR white ground, black ink, cobalt #1240e0 strip, pale #eef2ff zones; meter green/orange/red
+   TYPE Space Grotesk 600 + Inter; the mock itself uses the Mac system font
+   LAYOUT laptop: title and changes left, menu mock right; phone: title, mock, changes, then icons */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#eef0f6);--mute:light-dark(#545b6b,#a3aabb);--line:light-dark(#dfe3ee,#262c3d);--zone:light-dark(#eef2ff,#121831);--cobalt:#1240e0;--cobaltInk:light-dark(#1240e0,#8ea8ff);--menu:light-dark(rgba(246,246,248,.96),rgba(40,42,48,.96));--menuInk:light-dark(#1d1d1f,#f2f2f5);--menuMute:light-dark(#6e6e73,#a1a1a8);--menuLine:light-dark(rgba(0,0,0,.09),rgba(255,255,255,.1));--track:light-dark(rgba(0,0,0,.08),rgba(255,255,255,.12));--ok:#2fb35a;--warn:#f08a1c;--crit:#e5372c;--hi:light-dark(rgba(18,64,224,.10),rgba(120,150,255,.16))}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.08;margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.strip{background:var(--cobalt);color:#fff;padding-block:14px;font-size:14px}
+.strip .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.strip b{font-family:"Space Grotesk",sans-serif;font-weight:600;font-size:16px}
+.first{display:grid;grid-template-columns:minmax(0,1fr);gap:36px}
+@media(min-width:900px){.first{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
+h1{font-size:clamp(34px,4.6vw,50px)}
+.lede{color:var(--mute);font-size:17px;max-width:34em;margin:14px 0 26px}
+.changes{list-style:none;padding:0;margin:0;display:grid;gap:14px}
+.changes li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;padding:14px;border:1px solid var(--line);border-radius:10px}
+.changes svg{width:34px;height:34px}
+.changes b{display:block;font-weight:600}
+.changes span{color:var(--mute);font-size:15px}
+.stage{background:var(--zone);border-radius:14px;padding:0 0 28px;overflow:hidden}
+.bar{height:30px;display:flex;justify-content:flex-end;align-items:center;gap:16px;padding:0 14px;background:light-dark(rgba(255,255,255,.7),rgba(20,22,30,.85));border-bottom:1px solid var(--menuLine);font:500 13px -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif;color:var(--menuInk)}
+.bar .dim{opacity:.55}
+@media(max-width:600px){.bar .dim{display:none}}
+.bar .me,.mbx{white-space:nowrap}
+.bar .me{display:flex;align-items:center;gap:5px;background:var(--hi);border-radius:5px;padding:2px 7px}
+.bar .me svg{width:15px;height:15px}
+.menu{margin:6px 14px 0 auto;width:min(410px,calc(100% - 28px));background:var(--menu);color:var(--menuInk);border:1px solid var(--menuLine);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:6px;font:13px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif}
+.mhead{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 8px;color:var(--menuMute);font-size:12px}
+.mhead b{color:var(--menuInk);font-size:13px}
+.acct{padding:9px 8px 10px;border-radius:8px}
+.acct.on{background:var(--hi)}
+.who{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:9px;align-items:center;margin-bottom:8px}
+.av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;font-size:13px}
+.who b{display:block;font-weight:600;overflow-wrap:anywhere}
+.who small{color:var(--menuMute);font-size:12px}
+.pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--cobalt);color:#fff;white-space:nowrap}
+.pill.ghost{background:transparent;color:var(--menuMute);border:1px solid var(--menuLine)}
+.meter{display:grid;grid-template-columns:48px minmax(0,1fr) 36px;gap:8px;align-items:center;padding-left:37px;margin-top:4px;font-size:12px}
+.meter .lab{color:var(--menuMute)}
+.track{height:6px;border-radius:3px;background:var(--track);overflow:hidden}
+.track i{display:block;height:100%;border-radius:3px}
+.meter .pct{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.reset{padding-left:93px;color:var(--menuMute);font-size:11px;margin-top:1px}
+.sep{height:1px;background:var(--menuLine);margin:5px 8px}
+.row{display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-radius:6px}
+.row kbd{font:inherit;color:var(--menuMute)}
+.row .sw{width:28px;height:16px;border-radius:8px;background:var(--track);position:relative}
+.row .sw::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:4px 8px}
+.btns span{text-align:center;padding:6px 4px;border-radius:7px;background:var(--track);font-weight:500}
+.btns span:first-child{background:var(--cobalt);color:#fff}
+.note{font-size:13px;color:var(--mute);margin:14px 14px 0}
+h2{font-size:clamp(28px,3.4vw,38px)}
+.sub{color:var(--mute);margin:10px 0 26px;max-width:46em}
+.icons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px}
+.ic{border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:14px;position:relative}
+.ic.rec{border:2px solid var(--cobalt)}
+.tag{position:absolute;top:14px;right:14px;font-size:12px;font-weight:600;color:#fff;background:var(--cobalt);padding:3px 9px;border-radius:99px}
+.app{width:112px;height:112px}
+.ic h3{font-size:21px}
+.ic p{margin:0;color:var(--mute);font-size:15px}
+.mb{display:grid;gap:6px}
+.mbx{height:26px;border-radius:6px;display:flex;align-items:center;justify-content:flex-end;gap:5px;padding:0 10px;font:500 13px -apple-system,BlinkMacSystemFont,Inter,sans-serif}
+.mbx svg{width:15px;height:15px}
+.mbx.l{background:#ececef;color:#1d1d1f}
+.mbx.d{background:#26272c;color:#f2f2f5}
+.mbl{font-size:12px;color:var(--mute)}
+.why{margin-top:22px;padding:16px 18px;background:var(--zone);border-radius:12px;font-size:15px}
+.dyn{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px}
+.st{border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:10px;align-content:start}
+.st h3{font-size:20px;display:flex;align-items:center;gap:9px}
+.st h3 i{width:11px;height:11px;border-radius:50%;flex:none}
+.st p{margin:0 0 4px;color:var(--mute);font-size:14px}
+.st .mbx{justify-content:flex-start}
+.st .mbx em{font-style:normal;opacity:.55;font-size:11px;margin-right:4px;width:12px}
+</style>
+
+<div class="strip band"><div class="wrap"><b>Smart-Swap</b><span>Menu bar redesign · proposal for review</span></div></div>
+
+<section class="band"><div class="wrap first">
+  <div>
+    <h1>A clearer menu bar for switching Claude accounts</h1>
+    <p class="lede">The menu bar line keeps all three numbers, exactly as it shows them today. Inside the menu, each account shows its usage as coloured meters, and the rarer actions move into a sub-menu.</p>
+    <ul class="changes">
+      <li><svg viewBox="0 0 34 34"><rect x="3" y="9" width="28" height="5" rx="2.5" fill="var(--track)"/><rect x="3" y="9" width="21" height="5" rx="2.5" fill="var(--warn)"/><rect x="3" y="20" width="28" height="5" rx="2.5" fill="var(--track)"/><rect x="3" y="20" width="5" height="5" rx="2.5" fill="var(--ok)"/></svg><div><b>Usage you can read in one look</b><span>Green under 70%, orange from 70%, red from 90%, with the time until each limit resets.</span></div></li>
+      <li><svg viewBox="0 0 34 34"><circle cx="12" cy="13" r="6" fill="var(--cobalt)"/><path d="M3 30c0-6 4-9 9-9s9 3 9 9" fill="var(--cobalt)"/><circle cx="24" cy="12" r="5" fill="var(--cobalt)" opacity=".4"/><path d="M20 20c5 0 11 2 11 9" fill="var(--cobalt)" opacity=".4"/></svg><div><b>Every account as a card</b><span>Name, plan and a clear “Active” label. One click on a card switches to it.</span></div></li>
+      <li><svg viewBox="0 0 34 34"><rect x="3" y="6" width="28" height="22" rx="5" fill="none" stroke="var(--cobalt)" stroke-width="2.5"/><path d="M9 17h16M9 12h10M9 22h7" stroke="var(--cobalt)" stroke-width="2.5" stroke-linecap="round"/></svg><div><b>A shorter, calmer menu</b><span>Switch to best, Rotate and Refresh are buttons. Add, remove, history and settings live under More.</span></div></li>
+    </ul>
+  </div>
+
+  <div class="stage" aria-label="Mock-up of the new menu">
+    <div class="bar"><span class="dim">Wi-Fi</span><span class="dim">Battery</span><span class="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h15"/><path d="M15.5 5 19 8.5 15.5 12"/><path d="M20 15.5H5"/><path d="M8.5 12 5 15.5 8.5 19"/></svg>18% · 22% · Fable 25%</span><span class="dim">Wed 9 Dec 12:14</span></div>
+    <div class="menu">
+      <div class="mhead"><b>Claude accounts</b><span>Updated 3 min ago</span></div>
+      <div class="acct on">
+        <div class="who"><div class="av" style="background:#1240e0">W</div><div><b>Work</b><small>you@work.example · Team</small></div><span class="pill">Active</span></div>
+        <div class="meter"><span class="lab">5-hour</span><span class="track"><i style="width:18%;background:var(--ok)"></i></span><span class="pct">18%</span></div>
+        <div class="reset">resets in 2h 43m</div>
+        <div class="meter"><span class="lab">Weekly</span><span class="track"><i style="width:22%;background:var(--ok)"></i></span><span class="pct">22%</span></div>
+        <div class="reset">resets in 6d 14h</div>
+        <div class="meter"><span class="lab">Fable</span><span class="track"><i style="width:25%;background:var(--ok)"></i></span><span class="pct">25%</span></div>
+      </div>
+      <div class="acct">
+        <div class="who"><div class="av" style="background:#0f8a6a">P</div><div><b>Personal</b><small>you@home.example · Max 5x</small></div><span class="pill ghost">Switch</span></div>
+        <div class="meter"><span class="lab">5-hour</span><span class="track"><i style="width:0"></i></span><span class="pct">0%</span></div>
+        <div class="meter"><span class="lab">Weekly</span><span class="track"><i style="width:0"></i></span><span class="pct">0%</span></div>
+        <div class="reset">resets in 6d 21h</div>
+        <div class="meter"><span class="lab">Fable</span><span class="track"><i style="width:0"></i></span><span class="pct">0%</span></div>
+      </div>
+      <div class="sep"></div>
+      <div class="btns"><span>Switch to best</span><span>Rotate</span><span>Refresh</span></div>
+      <div class="sep"></div>
+      <div class="row"><span>Auto-switch accounts</span><span class="sw"></span></div>
+      <div class="row"><span>More</span><kbd>›</kbd></div>
+      <div class="row"><span>Settings…</span><kbd>⌘,</kbd></div>
+      <div class="row"><span>Quit Smart-Swap</span><kbd>⌘Q</kbd></div>
+    </div>
+    <p class="note">The menu bar keeps all three numbers you see today: 5-hour, weekly and Fable. The figures, reset times and the short names “Work” and “Personal” are examples.</p>
+  </div>
+</div></section>
+
+<section class="band" style="border-top:1px solid var(--line)"><div class="wrap">
+  <h2>Pick an icon</h2>
+  <p class="sub">Four quiet symbols drawn in thin lines. Each one has an app icon for Applications and Spotlight. It also has a one-colour version for the menu bar, shown here at its real size next to your three numbers.</p>
+  <div class="icons" id="icons"></div>
+  <h2 style="margin-top:44px">The icon changes colour as an account runs low</h2>
+  <p class="sub">The highest of your three numbers sets the colour. When there is plenty left, the icon stays plain like every other menu bar icon. It only turns orange or red when you need to notice. The usage ring also fills up as you use the account. This works with any of the four icons.</p>
+  <div class="dyn" id="dyn"></div>
+  <p class="why"><b>My recommendation: A. Fine arrows.</b> It is the ⇄ you already know, redrawn as a crisp symbol in thin lines. It sits neatly beside the other menu bar icons, and nobody has to learn a new one.</p>
+</div></section>
+
+<script>
+{
+const glyph={
+  arrows:'<path d="M4 8.5h15"/><path d="M15.5 5 19 8.5 15.5 12"/><path d="M20 15.5H5"/><path d="M8.5 12 5 15.5 8.5 19"/>',
+  rings:'<circle cx="9.2" cy="12" r="5.6"/><circle cx="14.8" cy="12" r="5.6"/>',
+  turn:'<path d="M19.2 12a7.2 7.2 0 1 1-2.1-5.1"/><path d="M19.2 4.2v3.6h-3.6"/>',
+  ring:'<circle cx="12" cy="12" r="7.4" opacity=".35"/><path d="M12 4.6a7.4 7.4 0 1 1-7.4 7.4"/>'
+};
+const opts=[
+  {k:'arrows',name:'Fine arrows',say:'Today’s ⇄, redrawn in thin, even lines. Familiar and quiet.',bg:['#2b2d34','#16171c'],fg:'#ffffff',rec:true},
+  {k:'rings',name:'Linked rings',say:'Two overlapping circles: two accounts, one link. Calm and abstract.',bg:['#fbf9f4','#ece7dc'],fg:'#1b1d24'},
+  {k:'turn',name:'Half turn',say:'One open circle with a small arrow. It says “move to the next account”.',bg:['#1d3170','#0c1636'],fg:'#ffffff'},
+  {k:'ring',name:'Usage ring',say:'A faint ring with a bold arc, like an Apple Watch ring. It says “usage”.',bg:['#ffffff','#eef1f6'],fg:'#1240e0'}
+];
+const stats='18% · 22% · Fable 25%';
+const app=(o,i)=>`<svg class="app" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="g${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${o.bg[0]}"/><stop offset="1" stop-color="${o.bg[1]}"/></linearGradient></defs><rect x="4" y="4" width="112" height="112" rx="26" fill="url(#g${i})"/><rect x="4.5" y="4.5" width="111" height="111" rx="25.5" fill="none" stroke="#000" stroke-opacity=".12"/><g transform="translate(24 24) scale(3)" fill="none" stroke="${o.fg}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">${glyph[o.k]}</g></svg>`;
+const mini=o=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${glyph[o.k]}</svg>`;
+document.getElementById('icons').innerHTML=opts.map((o,i)=>`<div class="ic${o.rec?' rec':''}">${o.rec?'<span class="tag">Recommended</span>':''}${app(o,i)}<div><h3>${String.fromCharCode(65+i)}. ${o.name}</h3><p>${o.say}</p></div><div class="mb"><span class="mbl">In the menu bar</span><div class="mbx l">${mini(o)}${stats}</div><div class="mbx d">${mini(o)}${stats}</div></div></div>`).join('');
+const ringAt=p=>{const a=Math.min(p,99.9)/100*2*Math.PI,x=(12+7.4*Math.sin(a)).toFixed(2),y=(12-7.4*Math.cos(a)).toFixed(2);return `<circle cx="12" cy="12" r="7.4" opacity=".35"/><path d="M12 4.6A7.4 7.4 0 ${p>50?1:0} 1 ${x} ${y}"/>`;};
+const states=[
+  {name:'Plenty left',rule:'Every number under 70%',stats:'18% · 22% · Fable 25%',p:25,c:null,dot:'#8a8f9c'},
+  {name:'Getting low',rule:'Any number from 70% to 89%',stats:'76% · 41% · Fable 52%',p:76,c:'#f5962e',dot:'#f08a1c'},
+  {name:'Almost out',rule:'Any number at 90% or more',stats:'94% · 63% · Fable 71%',p:94,c:'#ff4d40',dot:'#e5372c'}
+];
+const tinted=(o,s)=>`<svg viewBox="0 0 24 24" fill="none" stroke="${s.c||'currentColor'}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${o.k==='ring'?ringAt(s.p):glyph[o.k]}</svg>`;
+document.getElementById('dyn').innerHTML=states.map(s=>`<div class="st"><h3><i style="background:${s.dot}"></i>${s.name}</h3><p>${s.rule}</p>${opts.map((o,i)=>`<div class="mbx d"><em>${String.fromCharCode(65+i)}</em>${tinted(o,s)}${s.stats}</div>`).join('')}</div>`).join('');
+}
+</script>

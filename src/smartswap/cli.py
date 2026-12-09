@@ -156,8 +156,25 @@ def cmd_menubar(args: argparse.Namespace) -> int:
         from . import menubar  # AppKit loads only here, never for other commands
 
         return menubar.run()
-    print("Starting at login comes with the app package. For now, run `smartswap menubar run`.")
-    return 1
+    from . import app_bundle, login_item
+
+    if args.action == "start":
+        app = app_bundle.build()
+        login_item.turn_on()
+        if not login_item.start_now():
+            print(f"Installed {app}, but macOS did not start it. Open Smart-Swap from Applications.")
+            return 1
+        print(f"Smart-Swap is in the menu bar now and starts at login. App: {app}")
+        return 0
+    if args.action == "stop":
+        login_item.stop_now()
+        login_item.turn_off()
+        print("Smart-Swap's menu bar app is stopped and no longer starts at login.")
+        return 0
+    running = login_item.is_loaded()
+    at_login = "starts at login" if login_item.is_on() else "does not start at login"
+    print(f"Menu bar app: {'running' if running else 'not running'}, {at_login}.")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -197,7 +214,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_limit)
 
     p = sub.add_parser("menubar", help="run the menu bar app, now and at login")
-    p.add_argument("action", choices=["run", "start", "stop", "status"])
+    p.add_argument("action", choices=["start", "stop", "status", "run"])
     p.set_defaults(func=cmd_menubar)
     return parser
 

@@ -129,9 +129,45 @@ def test_auto_and_limit(capsys):
     assert code == 1 and "1 to 100" in err
 
 
-def test_menubar_login_item_not_built_yet(capsys):
+@pytest.fixture
+def fake_launchctl(monkeypatch, tmp_path):
+    """Record launchctl calls instead of running them, and build the app in a
+    temporary folder instead of /Applications."""
+    import subprocess
+
+    from smartswap import app_bundle
+
+    calls = []
+    loaded = {"yes": False}
+
+    def fake_run(cmd, *args, **kwargs):
+        assert cmd[0] == "launchctl", cmd
+        calls.append(cmd[1])
+        if cmd[1] == "bootstrap":
+            loaded["yes"] = True
+        if cmd[1] == "bootout":
+            loaded["yes"] = False
+        code = 0 if cmd[1] != "print" or loaded["yes"] else 113
+        return subprocess.CompletedProcess(cmd, code, "", "")
+
+    monkeypatch.setattr("smartswap.login_item.subprocess.run", fake_run)
+    monkeypatch.setattr(app_bundle, "APP_PATH", tmp_path / "Smart-Swap.app")
+    return calls
+
+
+def test_menubar_start_status_stop(capsys, fake_launchctl, tmp_path):
+    from smartswap import login_item
+
+    code, out, _ = run(capsys, "menubar", "start")
+    assert code == 0 and "starts at login" in out
+    assert (tmp_path / "Smart-Swap.app" / "Contents" / "Info.plist").exists()
+    assert login_item.is_on() and "bootstrap" in fake_launchctl
     code, out, _ = run(capsys, "menubar", "status")
-    assert code == 1 and "smartswap menubar run" in out
+    assert out.strip() == "Menu bar app: running, starts at login."
+    code, out, _ = run(capsys, "menubar", "stop")
+    assert code == 0 and not login_item.is_on() and "bootout" in fake_launchctl
+    code, out, _ = run(capsys, "menubar", "status")
+    assert out.strip() == "Menu bar app: not running, does not start at login."
 
 
 def test_other_commands_do_not_load_appkit(capsys):

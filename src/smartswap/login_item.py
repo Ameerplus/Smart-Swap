@@ -1,16 +1,15 @@
 """Starting the menu bar app at login, with a LaunchAgent.
 
-The agent runs `python -m smartswap.cli menubar run` with the Python that is
-running now, so it uses the same installed copy of Smart-Swap. It does not
-restart the app after Quit.
+The agent runs the program inside Smart-Swap.app (see `app_bundle`). It does
+not restart the app after Quit.
 """
 
+import os
 import plistlib
 import subprocess
-import sys
 from pathlib import Path
 
-from . import paths
+from . import app_bundle, paths
 
 LABEL = "com.ameerplus.smartswap.menubar"
 
@@ -23,7 +22,7 @@ def agent() -> dict:
     logs = paths.home() / "Library" / "Logs"
     return {
         "Label": LABEL,
-        "ProgramArguments": [sys.executable, "-m", "smartswap.cli", "menubar", "run"],
+        "ProgramArguments": [str(app_bundle.executable())],
         "RunAtLoad": True,
         "KeepAlive": False,
         "ProcessType": "Interactive",
@@ -48,13 +47,19 @@ def turn_off() -> None:
 
 
 def _domain() -> str:
-    import os
-
     return f"gui/{os.getuid()}"
+
+
+def is_loaded() -> bool:
+    result = subprocess.run(["launchctl", "print", f"{_domain()}/{LABEL}"], capture_output=True, text=True)
+    return result.returncode == 0
 
 
 def start_now() -> bool:
     """Load the agent, which starts the app. False if launchd refused."""
+    if is_loaded():
+        subprocess.run(["launchctl", "kickstart", f"{_domain()}/{LABEL}"], capture_output=True, text=True)
+        return True
     result = subprocess.run(["launchctl", "bootstrap", _domain(), str(plist_path())], capture_output=True, text=True)
     return result.returncode == 0
 

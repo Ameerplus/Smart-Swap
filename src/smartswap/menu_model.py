@@ -79,6 +79,8 @@ class Meter:
     level: str
     figure: str
     reset: str
+    # The same, short, for a column: "2h 16m", "6d 9h"; empty when said above.
+    reset_short: str = ""
 
 
 # Avatar colours: distinct in lightness as well as hue, white text readable on each.
@@ -154,7 +156,8 @@ def block(item: AccountUsage, now: datetime) -> Block:
         # A per-model window usually resets with the weekly one: say it once.
         shown = "" if reset and reset == previous_reset else reset
         previous_reset = reset
-        result.meters.append(Meter(window.label, percent, level(percent), _whole(percent), shown))
+        short = shown.removeprefix("resets in ") if shown != "has reset" else "reset"
+        result.meters.append(Meter(window.label, percent, level(percent), _whole(percent), shown, short))
     return result
 
 

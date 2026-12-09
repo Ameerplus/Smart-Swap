@@ -5,6 +5,7 @@ user. Importing never touches Claude Code's live login.
 """
 
 import json
+import re
 from dataclasses import asdict
 from pathlib import Path
 
@@ -16,6 +17,8 @@ from .store import AccountStore, StoreError
 
 FORMAT = "smartswap-export"
 VERSION = 1
+# An account id becomes a folder name and a Keychain name, so only these characters.
+_ID = re.compile(r"[A-Za-z0-9-]+")
 
 
 def export(keychain: Keychain, path: Path, key: str | None = None) -> int:
@@ -46,9 +49,10 @@ def import_file(keychain: Keychain, path: Path, force: bool = False) -> tuple[in
         accounts = AccountStore.load()
         for entry in data.get("accounts") or []:
             block, login = entry.get("oauth_account"), entry.get("login")
-            if not isinstance(block, dict) or not isinstance(login, dict) or not block.get("accountUuid"):
+            uuid = block.get("accountUuid") if isinstance(block, dict) else None
+            if not isinstance(login, dict) or not isinstance(uuid, str) or not _ID.fullmatch(uuid):
                 continue
-            if accounts.by_uuid(block["accountUuid"]) is not None and not force:
+            if accounts.by_uuid(uuid) is not None and not force:
                 skipped += 1
                 continue
             account, _ = accounts.upsert(block)

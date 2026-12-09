@@ -32,3 +32,15 @@ def test_purge_asks_first(setup, monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda prompt: "n")
     assert cli.main(["purge"]) == 1
     assert paths.data_dir().exists() and store.load_login(setup, "uuid-aaaa") is not None
+
+
+def test_purge_removes_keychain_items_of_folders_no_account_owns(setup, monkeypatch):
+    from smartswap.claude_login import service_for
+
+    kc = setup
+    monkeypatch.setattr(runas, "_alive", lambda p: False)
+    for folder in (runas.runs_dir() / "0ld0ld0l", paths.data_dir() / "sign-in-1234abcd"):
+        folder.mkdir(parents=True)
+        kc.items[(service_for(folder), "macuser")] = "{}"
+    purge.purge(kc)
+    assert [k for k in kc.items if k[0] != "Claude Code-credentials"] == []

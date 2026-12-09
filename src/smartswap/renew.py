@@ -131,6 +131,15 @@ def _remember_refusal(uuid: str, oauth: dict[str, Any]) -> None:
     write_json_atomic(_failures_file(), data)
 
 
+def forget(uuid: str) -> None:
+    try:
+        data = read_json(_failures_file(), default={})
+    except ValueError:
+        return
+    if isinstance(data, dict) and data.pop(uuid, None) is not None:
+        write_json_atomic(_failures_file(), data)
+
+
 RETRY_AFTER_SECONDS = 15 * 60
 TRY_LATER = "Login expired. Renewing did not work just now; it will try again in a few minutes."
 # When a renewal failed for a passing reason (no network, server busy), the

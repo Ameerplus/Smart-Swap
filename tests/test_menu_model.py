@@ -156,3 +156,10 @@ def test_a_reset_time_is_said_once():
     u = Usage([Window("5-hour", 10, LATER), Window("Weekly", 10, shared), Window("Fable", 10, shared)])
     meters = mm.block(AccountUsage(Account(1, "u"), True, u), NOW).meters
     assert [m.reset for m in meters] == ["resets in 2h 43m", "resets in 6d 0h", ""]
+
+
+def test_short_reset_for_the_column():
+    shared = NOW + timedelta(days=6)
+    u = Usage([Window("5-hour", 10, LATER), Window("Weekly", 10, shared), Window("Fable", 10, shared), Window("Old", 5, PAST)])
+    meters = mm.block(AccountUsage(Account(1, "u"), True, u), NOW).meters
+    assert [m.reset_short for m in meters] == ["2h 43m", "6d 0h", "", "reset"]

@@ -20,8 +20,11 @@ def purge(keychain: Keychain) -> list[str]:
     accounts = AccountStore.load().accounts
     for account in accounts:
         store.delete_login(keychain, account.uuid)
-        service = service_for(runas.folder_for(account.uuid))
-        holder = keychain.account_of(service)
+    # Claude Code keeps a Keychain item per run or sign-in folder. Go by the
+    # folders on disk, so one left by an earlier version or a stopped sign-in goes too.
+    for folder in [*runas.runs_dir().glob("*"), *paths.data_dir().glob("sign-in-*")]:
+        service = service_for(folder)
+        holder = keychain.account_of(service) if folder.is_dir() else None
         if holder is not None:
             keychain.delete(service, holder)
     done.append(f"removed {len(accounts)} saved login(s)")

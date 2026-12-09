@@ -143,9 +143,9 @@ Accounts can be given by **number** (as shown in the list) or by **short name**.
 |---|---|
 | `smartswap save [name]` | Save the account Claude Code is signed in to (or update its saved copy). |
 | `smartswap login [--email ADDRESS] [--sso] [--name NAME]` | Sign in to another account in the browser and save it. The active account stays as it is. Signing in again to a saved account updates it. |
-| `smartswap add-token [TOKEN or -] [--email ADDRESS] [--name NAME]` | Add an account from a token made with `claude setup-token`. Left out, the token is asked for and stays hidden. `-` reads it from stdin. |
+| `smartswap add-token [--email ADDRESS] [--name NAME]` | Add an account from a token made with `claude setup-token`. The token is asked for and stays hidden, or is read from stdin when piped in. It is never a command argument, so it stays out of the shell history. |
 | `smartswap name <number> <name>` | Give an account a short name. |
-| `smartswap forget <account> [--yes]` | Remove a saved account. Asks first unless `--yes`. Claude Code's own login is not changed. |
+| `smartswap forget <account> [--yes]` | Remove a saved account and everything Smart-Swap kept for it: its saved login, run folder, Claude Desktop profile and folder links. Asks first unless `--yes`. Claude Code's own login is not changed. |
 | `smartswap disable <account>` | Keep an account but skip it in next, best, next available and auto-switch. |
 | `smartswap enable <account>` | Use a disabled account again. |
 | `smartswap swap <account> <account>` | Exchange two accounts' numbers. |

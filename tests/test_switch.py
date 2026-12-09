@@ -169,7 +169,7 @@ def test_switch_takes_the_lock(two_accounts, monkeypatch):
     assert len(entered) == 3
 
 
-def test_forget_removes_saved_copy_only(two_accounts):
+def test_forget_leaves_the_live_login_alone(two_accounts):
     kc = two_accounts
     live_before = kc.items[(LIVE_SERVICE, "macuser")]
     removed = switch.forget(kc, "uuid-aaaa")
@@ -177,6 +177,33 @@ def test_forget_removes_saved_copy_only(two_accounts):
     assert store.load_login(kc, "uuid-aaaa") is None
     assert AccountStore.load().by_uuid("uuid-aaaa") is None
     assert kc.items[(LIVE_SERVICE, "macuser")] == live_before
+
+
+def test_forget_removes_everything_kept_for_the_account(two_accounts):
+    from smartswap import desktop, folders, renew, runas, usage_cache
+    from smartswap.usage import Usage
+
+    kc = two_accounts
+    uuid = "uuid-bbbb"
+    runas.check_out(kc, "home", 111, alive=lambda p: True)
+    service = claude_login.service_for(runas.folder_for(uuid))
+    item = json.loads(kc.read(service))
+    item["mcpOAuth"] = MCP_OAUTH  # a connector signed in to during the run
+    kc.items[(service, kc.account_of(service))] = json.dumps(item)
+    runas.check_in(kc, uuid, 111, alive=lambda p: False)
+    desktop.profile_for(uuid).mkdir(parents=True)
+    folders.link(paths.home(), uuid)
+    usage_cache.record_read(uuid, Usage([]), 1.0)
+    renew._remember_refusal(uuid, oauth_for("b-old"))
+    kept_before = {k: v for k, v in kc.items.items() if k[0] in (LIVE_SERVICE, store.SAVED_SERVICE) and k[1] != uuid}
+
+    switch.forget(kc, uuid)
+
+    assert kc.items == kept_before  # only the live login and the other account's saved login
+    assert not runas.folder_for(uuid).exists() and not desktop.profile_for(uuid).exists()
+    assert folders.load() == {}
+    for file in (usage_cache.cache_file(), renew._failures_file()):
+        assert uuid not in json.loads(file.read_text())
 
 
 def test_switch_when_signed_out_creates_login(kc):

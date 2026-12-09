@@ -19,6 +19,7 @@ next Smart-Swap action.
 
 import json
 import os
+import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -65,11 +66,11 @@ def runs_dir() -> Path:
 
 
 def folder_for(uuid: str) -> Path:
-    return runs_dir() / uuid[:8]
+    return runs_dir() / store.folder_name(uuid)
 
 
 def _lease_file(uuid: str) -> Path:
-    return runs_dir() / f"{uuid[:8]}.lease"
+    return runs_dir() / f"{store.folder_name(uuid)}.lease"
 
 
 def _lease(uuid: str) -> dict[str, Any] | None:
@@ -185,6 +186,16 @@ def check_in(keychain: Keychain, uuid: str, pid: int, alive: Alive = _alive) -> 
             write_json_atomic(_lease_file(uuid), lease)
         else:
             _check_in_locked(keychain, uuid)
+
+
+def discard(keychain: Keychain, uuid: str) -> None:
+    """Remove the account's run folder and that folder's Keychain item, which
+    may hold connector logins. For an account that is being removed."""
+    service = service_for(folder_for(uuid))
+    holder = keychain.account_of(service)
+    if holder is not None:
+        keychain.delete(service, holder)
+    shutil.rmtree(folder_for(uuid), ignore_errors=True)
 
 
 def reclaim(keychain: Keychain, alive: Alive = _alive) -> None:

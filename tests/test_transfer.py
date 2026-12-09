@@ -48,3 +48,12 @@ def test_import_rejects_other_files(two, tmp_path):
     bad.write_text("not json")
     with pytest.raises(StoreError):
         transfer.import_file(two, bad)
+
+
+@pytest.mark.parametrize("bad_id", ["/tmp/abc", "../../..", "a b", 'a"b', "", 7])
+def test_import_skips_an_account_id_that_is_not_safe_as_a_folder_name(kc, tmp_path, bad_id):
+    file = tmp_path / "accounts.json"
+    entry = {"oauth_account": {"accountUuid": bad_id, "emailAddress": "x@example.com"}, "login": oauth_for("x")}
+    file.write_text(json.dumps({"format": transfer.FORMAT, "version": 1, "accounts": [entry]}))
+    assert transfer.import_file(kc, file) == (0, 0)
+    assert AccountStore.load().accounts == [] and kc.items == {}

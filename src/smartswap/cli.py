@@ -106,12 +106,11 @@ def cmd_add_token(args: argparse.Namespace) -> int:
 
     from . import tokens
 
-    token = args.token
-    if token in (None, "-"):
-        if sys.stdin.isatty():
-            token = getpass.getpass("Paste the token from `claude setup-token` (it stays hidden): ")
-        else:
-            token = sys.stdin.readline()
+    # Never an argument: that would put the token in the shell history.
+    if sys.stdin.isatty():
+        token = getpass.getpass("Paste the token from `claude setup-token` (it stays hidden): ")
+    else:
+        token = sys.stdin.readline()
     result = tokens.add_token(keychain.default_keychain(), token, args.email, args.name)
     verb = "Added" if result.created else "Updated"
     print(f"{verb} account {result.account.label}. Usage cannot be read for setup-token accounts.")
@@ -490,8 +489,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--name", help="a short name for it")
     p.set_defaults(func=cmd_login)
 
-    p = sub.add_parser("add-token", help="add an account from a `claude setup-token` token")
-    p.add_argument("token", nargs="?", help="the token, or - to read it from stdin (asked for when left out)")
+    p = sub.add_parser("add-token", help="add an account from a `claude setup-token` token (asked for, or read from stdin)")
     p.add_argument("--email", help="an address to show for it")
     p.add_argument("--name", help="a short name for it")
     p.set_defaults(func=cmd_add_token)

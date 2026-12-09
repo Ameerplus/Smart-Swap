@@ -41,6 +41,14 @@ def unlink(folder: Path) -> bool:
     return removed
 
 
+def forget(uuid: str) -> None:
+    """Remove every folder link to the account."""
+    data = load()
+    kept = {folder: linked for folder, linked in data.items() if linked != uuid}
+    if len(kept) != len(data):
+        _save(kept)
+
+
 def account_for(folder: Path) -> tuple[Path, str] | None:
     """The closest linked folder at or above `folder`, and its account."""
     data = load()

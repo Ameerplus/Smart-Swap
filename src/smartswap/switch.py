@@ -20,7 +20,7 @@ No step here refreshes a token or touches the network.
 import getpass
 from dataclasses import dataclass
 
-from . import claude_login, history, runas, store
+from . import claude_login, desktop, folders, history, renew, runas, store, usage_cache
 from .claude_login import LiveLogin, LoginError
 from .keychain import Keychain
 from .lock import switch_lock
@@ -208,7 +208,9 @@ def set_disabled(uuid: str, disabled: bool) -> Account:
 
 
 def forget(keychain: Keychain, uuid: str) -> Account:
-    """Remove a saved account and its saved login. The live login is not touched."""
+    """Remove a saved account and everything kept for it: its saved login, its
+    run folder and that folder's Keychain item, its Claude Desktop profile, its
+    folder links and its cached usage. The live login is not touched."""
     with switch_lock():
         accounts = AccountStore.load()
         account = accounts.by_uuid(uuid)
@@ -216,7 +218,14 @@ def forget(keychain: Keychain, uuid: str) -> Account:
             raise StoreError("That account is no longer saved.")
         if account.uuid in runas.checked_out():
             raise StoreError(f"Account {account.label} is in use by `smartswap run`. Close that terminal first.")
+        if desktop.is_open(account.uuid):
+            raise StoreError(f"Account {account.label} has a Claude Desktop window open. Close it first.")
         store.delete_login(keychain, account.uuid)
+        runas.discard(keychain, account.uuid)
+        desktop.discard(account.uuid)
+        folders.forget(account.uuid)
+        usage_cache.forget(account.uuid)
+        renew.forget(account.uuid)
         accounts.remove(account)
         accounts.save()
         return account

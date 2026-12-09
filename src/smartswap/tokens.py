@@ -9,13 +9,13 @@ read with it.
 import hashlib
 import time
 
-from . import switch
+from . import store, switch
 from .keychain import Keychain
 from .store import StoreError
 
 TOKEN_PREFIX = "sk-ant-oat"
 API_KEY_PREFIX = "sk-ant-api"
-ID_PREFIX = "token-"
+ID_PREFIX = store.TOKEN_ID_PREFIX
 YEAR_MS = 365 * 24 * 60 * 60 * 1000
 
 

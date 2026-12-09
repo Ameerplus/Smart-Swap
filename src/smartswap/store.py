@@ -23,6 +23,8 @@ from .keychain import Keychain
 
 SAVED_SERVICE = "Smart-Swap"
 FILE_VERSION = 1
+# Ids of setup-token accounts start with this (see `tokens`).
+TOKEN_ID_PREFIX = "token-"
 
 
 class StoreError(Exception):
@@ -77,6 +79,12 @@ def display_title(account: "Account") -> str:
     if not org or org.endswith("'s Organization") or org.endswith("’s Organization"):
         return "Personal"
     return org
+
+
+def folder_name(uuid: str) -> str:
+    """The name of an account's own folders: the first 8 characters of a Claude
+    account id. Setup-token ids all start the same, so those use the whole id."""
+    return uuid if uuid.startswith(TOKEN_ID_PREFIX) else uuid[:8]
 
 
 def details_from_oauth_account(block: dict[str, Any]) -> dict[str, str]:

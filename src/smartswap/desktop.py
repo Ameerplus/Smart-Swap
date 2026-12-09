@@ -7,17 +7,18 @@ folder; the person signs in to that account in its window once, and Claude
 Desktop remembers it there. Smart-Swap never reads or copies those logins.
 """
 
+import shutil
 import subprocess
 from pathlib import Path
 
 from . import paths
-from .store import Account
+from .store import Account, folder_name
 
 APP = Path("/Applications/Claude.app")
 
 
 def profile_for(uuid: str) -> Path:
-    return paths.data_dir() / "desktop" / uuid[:8]
+    return paths.data_dir() / "desktop" / folder_name(uuid)
 
 
 def _pid(uuid: str, run=subprocess.run) -> int | None:
@@ -28,6 +29,11 @@ def _pid(uuid: str, run=subprocess.run) -> int | None:
 
 def is_open(uuid: str, run=subprocess.run) -> bool:
     return _pid(uuid, run) is not None
+
+
+def discard(uuid: str) -> None:
+    """Remove the account's Claude Desktop profile, with its sign-in."""
+    shutil.rmtree(profile_for(uuid), ignore_errors=True)
 
 
 def open_for(account: Account, run=subprocess.run) -> bool:

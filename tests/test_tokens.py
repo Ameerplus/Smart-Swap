@@ -54,6 +54,22 @@ def test_cli_reads_the_token_from_stdin_and_never_prints_it(claude_home, kc, cap
     import io
 
     monkeypatch.setattr("sys.stdin", io.StringIO(TOKEN + "\n"))
-    code = cli.main(["add-token", "-", "--name", "ci"])
+    code = cli.main(["add-token", "--name", "ci"])
     out, err = capsys.readouterr()
     assert code == 0 and "Added account" in out and SECRET_MARK not in out + err
+
+
+def test_two_token_accounts_never_share_a_folder():
+    from smartswap import desktop, runas
+
+    first, second = "token-ab0000000000", "token-ab1111111111"  # same first 8 characters
+    assert runas.folder_for(first) != runas.folder_for(second)
+    assert runas._lease_file(first) != runas._lease_file(second)
+    assert desktop.profile_for(first) != desktop.profile_for(second)
+    assert runas.folder_for("1a2b3c4d-1111-2222-3333-444444444444").name == "1a2b3c4d"
+
+
+def test_cli_refuses_the_token_as_an_argument(kc, capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["add-token", TOKEN])
+    assert AccountStore.load().accounts == []

@@ -1,5 +1,9 @@
 """The menu bar app, drawn with AppKit through PyObjC.
 
+Layout follows the menu the user uses every day (SPEC.md, "The menu the user
+uses today"): a grey header, one menu item per account, then Switch to best,
+Rotate to next, Refresh now, More, Settings and Quit.
+
 The main thread only draws. One worker thread does every Keychain read,
 network request and switch, one job at a time, and hands the result back to
 the main thread. The menu is not rebuilt while it is open; a new result waits
@@ -16,11 +20,15 @@ from datetime import datetime, timezone
 
 import objc
 from AppKit import (
+    NSAlert,
+    NSAlertFirstButtonReturn,
     NSApplication,
     NSApplicationActivationPolicyAccessory,
     NSAttributedString,
     NSBezierPath,
     NSColor,
+    NSControlStateValueOff,
+    NSControlStateValueOn,
     NSFont,
     NSFontAttributeName,
     NSFontWeightRegular,
@@ -45,11 +53,11 @@ from AppKit import (
 from Foundation import NSObject, NSTimer
 from PyObjCTools import AppHelper
 
-from . import choose, keychain, menu_model, overview, paths, switch
+from . import choose, history, keychain, login_item, menu_model, overview, paths, switch
 from .cli import EXPECTED_ERRORS
+from .settings import LIMIT_CHOICES, REFRESH_CHOICES, TITLE_BOTH, TITLE_NONE, TITLE_SESSION, TITLE_WEEKLY, Settings
 from .store import AccountStore
 
-REFRESH_SECONDS = 5 * 60
 TICK_SECONDS = 60
 
 ICON_POINTS = 18.0
@@ -67,10 +75,18 @@ METER_COLOURS = {
     menu_model.OUT: (0xE5, 0x37, 0x2C),
 }
 
-BAR_WIDTH = 110.0
+BAR_WIDTH = 84.0
 BAR_HEIGHT = 6.0
-# Tab stops for a usage line: label, bar, figure (right-aligned), reset time.
-LABEL_AT, BAR_AT, FIGURE_AT, RESET_AT = 22.0, 78.0, 226.0, 238.0
+# Tab stops for a usage line: bar, figure (right-aligned), reset time.
+BAR_AT, FIGURE_AT, RESET_AT = 58.0, 180.0, 192.0
+
+TITLE_CHOICES = (
+    (TITLE_NONE, "None"),
+    (TITLE_SESSION, "Session (5h)"),
+    (TITLE_WEEKLY, "Weekly (7d)"),
+    (TITLE_BOTH, "Both (5h · 7d)"),
+)
+REFRESH_NAMES = {30: "30 seconds", 60: "60 seconds", 300: "5 minutes"}
 
 
 def _rgb(rgb: tuple[int, int, int]) -> NSColor:
@@ -108,7 +124,7 @@ def bar_image(percent: float, level: str) -> NSImage:
 
     def draw(rect):
         radius = BAR_HEIGHT / 2
-        NSColor.labelColor().colorWithAlphaComponent_(0.12).setFill()
+        NSColor.labelColor().colorWithAlphaComponent_(0.15).setFill()
         NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(((0, 0), (BAR_WIDTH, BAR_HEIGHT)), radius, radius).fill()
         width = BAR_WIDTH * max(0.0, min(percent, 100.0)) / 100
         if width > 0:
@@ -133,51 +149,53 @@ def _text(text: str, font: NSFont, colour: NSColor, paragraph=None) -> NSAttribu
     return NSAttributedString.alloc().initWithString_attributes_(text, attrs)
 
 
-def _meter_paragraph():
+def _line_style(tabs: bool):
     style = NSMutableParagraphStyle.alloc().init()
-    style.setTabStops_(
-        [
-            NSTextTab.alloc().initWithTextAlignment_location_options_(NSTextAlignmentLeft, LABEL_AT, {}),
-            NSTextTab.alloc().initWithTextAlignment_location_options_(NSTextAlignmentLeft, BAR_AT, {}),
-            NSTextTab.alloc().initWithTextAlignment_location_options_(NSTextAlignmentRight, FIGURE_AT, {}),
-            NSTextTab.alloc().initWithTextAlignment_location_options_(NSTextAlignmentLeft, RESET_AT, {}),
-        ]
-    )
+    style.setLineSpacing_(1.0)
+    if tabs:
+        style.setTabStops_(
+            [
+                NSTextTab.alloc().initWithTextAlignment_location_options_(NSTextAlignmentLeft, BAR_AT, {}),
+                NSTextTab.alloc().initWithTextAlignment_location_options_(NSTextAlignmentRight, FIGURE_AT, {}),
+                NSTextTab.alloc().initWithTextAlignment_location_options_(NSTextAlignmentLeft, RESET_AT, {}),
+            ]
+        )
     return style
 
 
-def meter_title(meter: menu_model.Meter) -> NSAttributedString:
-    style = _meter_paragraph()
-    small = _font(12)
+def account_title(block: menu_model.Block) -> NSAttributedString:
+    """One account as one menu item: the heading, then a line per window."""
     out = NSMutableAttributedString.alloc().init()
-    out.appendAttributedString_(_text(f"\t{meter.label}\t", small, NSColor.secondaryLabelColor(), style))
-    attachment = NSTextAttachment.alloc().init()
-    attachment.setImage_(bar_image(meter.percent, meter.level))
-    attachment.setBounds_(((0, 1.5), (BAR_WIDTH, BAR_HEIGHT)))
-    bar = NSMutableAttributedString.alloc().initWithAttributedString_(
-        NSAttributedString.attributedStringWithAttachment_(attachment)
-    )
-    bar.addAttribute_value_range_(NSParagraphStyleAttributeName, style, (0, bar.length()))
-    out.appendAttributedString_(bar)
-    out.appendAttributedString_(_text(f"\t{meter.figure}", _font(12, NSFontWeightSemibold, True), NSColor.labelColor(), style))
-    out.appendAttributedString_(_text(f"\t{meter.reset}", _font(11, digits=True), NSColor.secondaryLabelColor(), style))
-    return out
-
-
-def heading_title(block: menu_model.Block) -> NSAttributedString:
-    out = NSMutableAttributedString.alloc().init()
-    out.appendAttributedString_(_text(block.heading, _font(13, NSFontWeightSemibold), NSColor.labelColor()))
+    plain = _line_style(False)
+    dim = block.disabled
+    head_colour = NSColor.secondaryLabelColor() if dim else NSColor.labelColor()
+    out.appendAttributedString_(_text(block.heading, _font(13, NSFontWeightSemibold), head_colour, plain))
     if block.active:
-        out.appendAttributedString_(_text("   Active", _font(11, NSFontWeightSemibold), NSColor.controlAccentColor()))
+        out.appendAttributedString_(_text("  Active", _font(12, NSFontWeightSemibold), NSColor.systemBlueColor(), plain))
+    if block.disabled:
+        out.appendAttributedString_(_text("  Disabled", _font(12), NSColor.secondaryLabelColor(), plain))
+    style = _line_style(True)
+    small = _font(12)
+    for meter in block.meters:
+        out.appendAttributedString_(_text(f"\n{meter.label}\t", small, NSColor.secondaryLabelColor(), style))
+        attachment = NSTextAttachment.alloc().init()
+        attachment.setImage_(bar_image(meter.percent, meter.level))
+        attachment.setBounds_(((0, 1.0), (BAR_WIDTH, BAR_HEIGHT)))
+        bar = NSMutableAttributedString.alloc().initWithAttributedString_(
+            NSAttributedString.attributedStringWithAttachment_(attachment)
+        )
+        bar.addAttribute_value_range_(NSParagraphStyleAttributeName, style, (0, bar.length()))
+        out.appendAttributedString_(bar)
+        figure_colour = NSColor.secondaryLabelColor() if dim else NSColor.labelColor()
+        out.appendAttributedString_(_text(f"\t{meter.figure}", _font(12, NSFontWeightSemibold, True), figure_colour, style))
+        out.appendAttributedString_(_text(f"\t{meter.reset}", _font(12, digits=True), NSColor.secondaryLabelColor(), style))
+    if block.message:
+        out.appendAttributedString_(_text(f"\n{block.message}", small, NSColor.secondaryLabelColor(), plain))
     return out
 
 
-def note_title(text: str, indent: bool = True) -> NSAttributedString:
-    style = NSMutableParagraphStyle.alloc().init()
-    if indent:
-        style.setFirstLineHeadIndent_(LABEL_AT)
-        style.setHeadIndent_(LABEL_AT)
-    return _text(text, _font(12), NSColor.secondaryLabelColor(), style)
+def grey_title(text: str) -> NSAttributedString:
+    return _text(text, _font(13), NSColor.secondaryLabelColor())
 
 
 class Worker:
@@ -199,21 +217,39 @@ class Worker:
             except EXPECTED_ERRORS as error:
                 result = {"message": str(error)}
             except Exception as error:  # keep the app alive; never show details that may hold a secret
-                result = {"message": f"Something went wrong ({type(error).__name__}). Try Refresh."}
+                result = {"message": f"Something went wrong ({type(error).__name__}). Try Refresh now."}
             AppHelper.callAfter(self._deliver, result)
 
 
+# Jobs. Each runs on the worker thread and returns what the menu should show.
+
 def _gather() -> dict:
-    accounts = AccountStore.load().accounts
-    items = overview.collect(keychain.default_keychain(), accounts)
+    items = overview.collect(keychain.default_keychain(), AccountStore.load().accounts)
     return {"items": items, "at": time.time()}
 
 
-def _switch_job(pick: Callable[[], str | None], none_message: str) -> Callable[[], dict]:
+def _refresh_job() -> dict:
+    """Read usage, then let auto-switch act on it when it is on."""
+    result = _gather()
+    settings = Settings.load()
+    if not settings.auto_switch:
+        return result
+    candidates = [(item.account, item.usage) for item in result["items"]]
+    target = choose.auto_switch_target(
+        candidates, overview.active_uuid(), settings.limit, datetime.now(timezone.utc)
+    )
+    if target is None:
+        return result
+    switched = switch.switch_to(keychain.default_keychain(), target.uuid)
+    return {"message": f"Auto-switched to account {switched.target.label}.", **_gather()}
+
+
+def _switch_job(pick: Callable[[list], str | None], none_message: str) -> Callable[[], dict]:
     def job() -> dict:
-        uuid = pick()
+        gathered = _gather()
+        uuid = pick(gathered["items"])
         if uuid is None:
-            return {"message": none_message, **_gather()}
+            return {"message": none_message, **gathered}
         result = switch.switch_to(keychain.default_keychain(), uuid)
         if result.already_active:
             message = f"Already using account {result.target.label}."
@@ -224,15 +260,39 @@ def _switch_job(pick: Callable[[], str | None], none_message: str) -> Callable[[
     return job
 
 
-def _pick_next() -> str | None:
-    target = choose.next_account(AccountStore.load().accounts, overview.active_uuid())
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _candidates(items) -> list:
+    return [(item.account, item.usage) for item in items]
+
+
+def _pick_best(items) -> str | None:
+    target = choose.best_account(_candidates(items), _now())
     return target.uuid if target else None
 
 
-def _pick_best() -> str | None:
-    gathered = overview.collect(keychain.default_keychain(), AccountStore.load().accounts)
-    target = choose.best_account([(i.account, i.usage) for i in gathered], datetime.now(timezone.utc))
+def _pick_rotate(items) -> str | None:
+    target = choose.next_account([item.account for item in items], overview.active_uuid())
     return target.uuid if target else None
+
+
+def _pick_available(items) -> str | None:
+    target = choose.next_available(_candidates(items), overview.active_uuid(), Settings.load().limit, _now())
+    return target.uuid if target else None
+
+
+def _action_job(action: Callable[[], str]) -> Callable[[], dict]:
+    def job() -> dict:
+        return {"message": action(), **_gather()}
+
+    return job
+
+
+def _save_current() -> str:
+    result = switch.save_current(keychain.default_keychain())
+    return f"{'Added' if result.created else 'Updated'} account {result.account.label}."
 
 
 class Controller(NSObject):
@@ -242,10 +302,12 @@ class Controller(NSObject):
             return None
         self.items = []
         self.updated_at = None
-        self.message = "Reading usage…"
+        self.message = None
         self.menu_open = False
         self.rebuild_waiting = False
         self.busy = False
+        self.settings = Settings.load()
+        self.refresh_timer = None
         self.worker = Worker(self.deliver)
         return self
 
@@ -262,10 +324,18 @@ class Controller(NSObject):
         self.status_item.setMenu_(self.menu)
         self.rebuild()
         self.refresh_(None)
-        self.timers = [
-            NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(REFRESH_SECONDS, self, "refresh:", None, True),
-            NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(TICK_SECONDS, self, "tick:", None, True),
-        ]
+        self.schedule_refresh()
+        self.tick_timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+            TICK_SECONDS, self, "tick:", None, True
+        )
+
+    @objc.python_method
+    def schedule_refresh(self):
+        if self.refresh_timer is not None:
+            self.refresh_timer.invalidate()
+        self.refresh_timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+            self.settings.refresh_seconds, self, "refresh:", None, True
+        )
 
     # Results from the worker, on the main thread.
 
@@ -281,11 +351,17 @@ class Controller(NSObject):
 
     @objc.python_method
     def update_status(self):
-        now = datetime.now(timezone.utc)
+        now = _now()
         usage = menu_model.active_usage(self.items)
+        active = next((item.account for item in self.items if item.active), None)
+        name = menu_model.title_name(active) if self.settings.show_name else ""
         button = self.status_item.button()
         button.setImage_(icon_image(menu_model.icon_level(usage, now)))
-        button.setTitle_(" " + menu_model.title_text(usage, now) if self.updated_at else "")
+        if self.updated_at is None:
+            button.setTitle_("")
+            return
+        text = menu_model.title_text(usage, now, self.settings.title_mode, self.settings.show_models, name)
+        button.setTitle_(f" {text}" if text else "")
 
     @objc.python_method
     def rebuild_when_closed(self):
@@ -297,50 +373,101 @@ class Controller(NSObject):
     # The menu.
 
     @objc.python_method
-    def add(self, title, action=None, represented=None, key=""):
-        item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("", action, key)
+    def item(self, menu, title, action=None, represented=None, key="", state=None, enabled=None):
+        entry = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("", action, key)
         if isinstance(title, str):
-            item.setTitle_(title)
+            entry.setTitle_(title)
         else:
-            item.setAttributedTitle_(title)
+            entry.setAttributedTitle_(title)
         if action:
-            item.setTarget_(self)
-        item.setEnabled_(action is not None)
+            entry.setTarget_(self)
+        entry.setEnabled_(action is not None if enabled is None else enabled)
         if represented is not None:
-            item.setRepresentedObject_(represented)
-        self.menu.addItem_(item)
-        return item
+            entry.setRepresentedObject_(represented)
+        if state is not None:
+            entry.setState_(NSControlStateValueOn if state else NSControlStateValueOff)
+        menu.addItem_(entry)
+        return entry
+
+    @objc.python_method
+    def submenu(self, menu, title) -> NSMenu:
+        child = NSMenu.alloc().init()
+        child.setAutoenablesItems_(False)
+        parent = self.item(menu, title, enabled=True)
+        parent.setSubmenu_(child)
+        return child
 
     @objc.python_method
     def rebuild(self):
-        self.menu.removeAllItems()
-        now = datetime.now(timezone.utc)
-        header = "Claude accounts"
-        if self.updated_at:
-            header += "  ·  " + menu_model.updated_text(time.time() - self.updated_at)
-        self.add(note_title(header, indent=False))
+        menu = self.menu
+        menu.removeAllItems()
+        now = _now()
+        seconds_ago = None if self.updated_at is None else time.time() - self.updated_at
+        self.item(menu, grey_title(menu_model.header_text(self.settings.auto_switch, seconds_ago)))
         if self.message:
-            self.add(note_title(self.message, indent=False))
+            self.item(menu, grey_title(self.message))
+        menu.addItem_(NSMenuItem.separatorItem())
         for block in menu_model.blocks(self.items, now):
-            self.menu.addItem_(NSMenuItem.separatorItem())
-            self.add(heading_title(block), "chooseAccount:", block.uuid)
-            for meter in block.meters:
-                self.add(meter_title(meter), "chooseAccount:", block.uuid)
-            if block.message:
-                self.add(note_title(block.message), "chooseAccount:", block.uuid)
-        if not self.items and self.updated_at:
-            self.add(note_title("No saved accounts yet. Run `smartswap save` in a terminal."))
-        self.menu.addItem_(NSMenuItem.separatorItem())
-        self.add("Switch to best", "switchBest:")
-        self.add("Next account", "switchNext:")
-        self.add("Refresh", "refresh:", key="r")
-        self.menu.addItem_(NSMenuItem.separatorItem())
-        self.add("Quit Smart-Swap", "quit:", key="q")
+            self.item(menu, account_title(block), "chooseAccount:", block.uuid, state=block.active)
+        if not self.items and self.updated_at is not None:
+            self.item(menu, grey_title("No saved accounts yet. Use More › Add account."))
+        menu.addItem_(NSMenuItem.separatorItem())
+        self.item(menu, "Switch to best", "switchBest:")
+        self.item(menu, "Rotate to next", "switchRotate:")
+        self.item(menu, "Refresh now", "refresh:")
+        menu.addItem_(NSMenuItem.separatorItem())
+        self.build_more(self.submenu(menu, "More"))
+        self.build_settings(self.submenu(menu, "Settings"))
+        self.item(menu, "Quit", "quit:")
+
+    @objc.python_method
+    def build_more(self, more):
+        accounts = [item.account for item in self.items] or AccountStore.load().accounts
+        self.item(more, "Next available", "switchAvailable:")
+        more.addItem_(NSMenuItem.separatorItem())
+        add = self.submenu(more, "Add account")
+        self.item(add, "From current login", "addCurrent:")
+        toggle = self.submenu(more, "Disable / enable account")
+        remove = self.submenu(more, "Remove account")
+        for account in accounts:
+            label = f"{account.number}  {account.email or account.name}"
+            self.item(toggle, label + ("  (disabled)" if account.disabled else ""), "toggleAccount:", account.uuid)
+            self.item(remove, label, "removeAccount:", account.uuid)
+        if not accounts:
+            self.item(toggle, "No saved accounts")
+            self.item(remove, "No saved accounts")
+        past = self.submenu(more, "Switch history")
+        entries = history.load()
+        for entry in entries[:20]:
+            self.item(past, entry.text())
+        if not entries:
+            self.item(past, "No switches yet")
+
+    @objc.python_method
+    def build_settings(self, menu):
+        s = self.settings
+        self.item(menu, "Show account name in menu bar", "toggleShowName:", state=s.show_name)
+        title = self.submenu(menu, "Title percentage")
+        for mode, label in TITLE_CHOICES:
+            self.item(title, label, "setTitleMode:", mode, state=s.title_mode == mode)
+        self.item(menu, "Show model limits in title", "toggleShowModels:", state=s.show_models)
+        interval = self.submenu(menu, "Refresh interval")
+        for seconds in REFRESH_CHOICES:
+            self.item(interval, REFRESH_NAMES[seconds], "setRefresh:", seconds, state=s.refresh_seconds == seconds)
+        self.item(menu, "Auto-switch accounts", "toggleAuto:", state=s.auto_switch)
+        threshold = self.submenu(menu, "Auto-switch threshold")
+        for percent in sorted(set(LIMIT_CHOICES) | {s.limit}):
+            self.item(threshold, f"{percent}%", "setLimit:", percent, state=s.limit == percent)
+        menu.addItem_(NSMenuItem.separatorItem())
+        self.item(menu, "Start at login", "toggleLogin:", state=login_item.is_on())
 
     def menuWillOpen_(self, menu):
-        self.menu_open = True
+        if menu is self.menu:
+            self.menu_open = True
 
     def menuDidClose_(self, menu):
+        if menu is not self.menu:
+            return
         self.menu_open = False
         if self.rebuild_waiting:
             self.rebuild_waiting = False
@@ -357,35 +484,101 @@ class Controller(NSObject):
         self.rebuild_when_closed()
         self.worker.submit(job)
 
+    @objc.python_method
+    def change_settings(self, **changes):
+        for key, value in changes.items():
+            setattr(self.settings, key, value)
+        self.settings.save()
+        self.update_status()
+        self.rebuild_when_closed()
+
     def refresh_(self, sender):
-        self.run_job(_gather, "Reading usage…")
+        self.run_job(_refresh_job, "Reading usage…")
 
     def tick_(self, timer):
-        if self.updated_at:
+        if self.updated_at is not None:
             self.update_status()
             self.rebuild_when_closed()
 
     def chooseAccount_(self, sender):
         uuid = sender.representedObject()
-        if uuid == overview_active(self.items):
+        if any(item.active and item.account.uuid == uuid for item in self.items):
             return
-        self.run_job(_switch_job(lambda: uuid, ""), "Switching…")
-
-    def switchNext_(self, sender):
-        self.run_job(_switch_job(_pick_next, "There is no other saved account."), "Switching…")
+        self.run_job(_switch_job(lambda items: uuid, ""), "Switching…")
 
     def switchBest_(self, sender):
         self.run_job(_switch_job(_pick_best, "Could not read usage for any saved account."), "Switching…")
 
+    def switchRotate_(self, sender):
+        self.run_job(_switch_job(_pick_rotate, "There is no other enabled account."), "Switching…")
+
+    def switchAvailable_(self, sender):
+        message = f"No other enabled account is under {self.settings.limit}%."
+        self.run_job(_switch_job(_pick_available, message), "Switching…")
+
+    def addCurrent_(self, sender):
+        self.run_job(_action_job(_save_current), "Saving the current login…")
+
+    def toggleAccount_(self, sender):
+        uuid = sender.representedObject()
+        account = next((item.account for item in self.items if item.account.uuid == uuid), None)
+        disable = not (account.disabled if account else False)
+
+        def action() -> str:
+            changed = switch.set_disabled(uuid, disable)
+            return f"Account {changed.label} is now {'disabled' if disable else 'enabled'}."
+
+        self.run_job(_action_job(action), "Saving…")
+
+    def removeAccount_(self, sender):
+        uuid = sender.representedObject()
+        account = next((item.account for item in self.items if item.account.uuid == uuid), None)
+        label = account.label if account else "this account"
+        NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+        alert = NSAlert.alloc().init()
+        alert.setMessageText_(f"Remove account {label} from Smart-Swap?")
+        alert.setInformativeText_("Its saved login is deleted from Smart-Swap. Claude Code's own login is not changed.")
+        alert.addButtonWithTitle_("Remove")
+        alert.addButtonWithTitle_("Cancel")
+        if alert.runModal() != NSAlertFirstButtonReturn:
+            return
+
+        def action() -> str:
+            removed = switch.forget(keychain.default_keychain(), uuid)
+            return f"Removed account {removed.label}."
+
+        self.run_job(_action_job(action), "Removing…")
+
+    def toggleShowName_(self, sender):
+        self.change_settings(show_name=not self.settings.show_name)
+
+    def setTitleMode_(self, sender):
+        self.change_settings(title_mode=sender.representedObject())
+
+    def toggleShowModels_(self, sender):
+        self.change_settings(show_models=not self.settings.show_models)
+
+    def setRefresh_(self, sender):
+        self.change_settings(refresh_seconds=int(sender.representedObject()))
+        self.schedule_refresh()
+
+    def toggleAuto_(self, sender):
+        self.change_settings(auto_switch=not self.settings.auto_switch)
+        if self.settings.auto_switch:
+            self.refresh_(None)
+
+    def setLimit_(self, sender):
+        self.change_settings(limit=int(sender.representedObject()))
+
+    def toggleLogin_(self, sender):
+        if login_item.is_on():
+            login_item.turn_off()
+        else:
+            login_item.turn_on()
+        self.rebuild_when_closed()
+
     def quit_(self, sender):
         NSApplication.sharedApplication().terminate_(None)
-
-
-def overview_active(items) -> str | None:
-    for item in items:
-        if item.active:
-            return item.account.uuid
-    return None
 
 
 def _single_instance():

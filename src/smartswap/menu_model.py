@@ -11,6 +11,7 @@ from datetime import datetime
 
 from .display import duration
 from .overview import AccountUsage
+from .settings import TITLE_BOTH, TITLE_SESSION, TITLE_WEEKLY
 from .usage import FIVE_HOUR, WEEKLY, Usage, Window
 
 OK = "ok"
@@ -33,16 +34,27 @@ def _whole(percent: float) -> str:
     return f"{round(percent)}%"
 
 
-def title_text(usage: Usage | None, now: datetime) -> str:
-    """For example `18% · 22% · Fable 25%`. The 5-hour and weekly figures have
-    no label; per-model figures carry the model name."""
+def title_text(
+    usage: Usage | None,
+    now: datetime,
+    mode: str = TITLE_BOTH,
+    show_models: bool = True,
+    name: str = "",
+) -> str:
+    """For example `18% · 22% · Fable 25%`. `mode` picks the 5-hour and weekly
+    figures, `show_models` adds per-model figures with the model name, and
+    `name` goes in front. Empty means the icon stands alone."""
+    parts = [name] if name else []
     if usage is None:
-        return "–"
-    parts = []
+        return " · ".join([*parts, "–"])
+    wanted = {TITLE_SESSION: {FIVE_HOUR}, TITLE_WEEKLY: {WEEKLY}, TITLE_BOTH: {FIVE_HOUR, WEEKLY}}.get(mode, set())
     for window in usage.live_windows(now):
-        figure = _whole(window.percent)
-        parts.append(figure if window.label in (FIVE_HOUR, WEEKLY) else f"{window.label} {figure}")
-    return " · ".join(parts) if parts else "0%"
+        if window.label in (FIVE_HOUR, WEEKLY):
+            if window.label in wanted:
+                parts.append(_whole(window.percent))
+        elif show_models:
+            parts.append(f"{window.label} {_whole(window.percent)}")
+    return " · ".join(parts)
 
 
 def icon_level(usage: Usage | None, now: datetime) -> str:
@@ -72,19 +84,20 @@ class Block:
     uuid: str
     heading: str
     active: bool
+    disabled: bool = False
     meters: list[Meter] = field(default_factory=list)
     message: str | None = None
 
 
 def heading(item: AccountUsage) -> str:
-    """For example `1  work · me@example.com · Acme`."""
+    """For example `1  me@example.com`, or `1  work · me@example.com` with a name."""
     account = item.account
-    details = [d for d in (account.name, account.email, account.org_name) if d]
+    details = [d for d in (account.name, account.email) if d]
     return f"{account.number}  " + " · ".join(details)
 
 
 def block(item: AccountUsage, now: datetime) -> Block:
-    result = Block(uuid=item.account.uuid, heading=heading(item), active=item.active)
+    result = Block(uuid=item.account.uuid, heading=heading(item), active=item.active, disabled=item.account.disabled)
     if item.usage is None:
         result.message = item.error or "Usage unknown."
         return result
@@ -111,12 +124,23 @@ def active_usage(items: list[AccountUsage]) -> Usage | None:
     return None
 
 
-def updated_text(seconds_ago: float) -> str:
+def ago_text(seconds_ago: float) -> str:
     minutes = int(seconds_ago // 60)
     if minutes < 1:
-        return "Updated just now"
-    if minutes == 1:
-        return "Updated 1 min ago"
-    if minutes < 60:
-        return f"Updated {minutes} min ago"
-    return f"Updated {duration(seconds_ago)} ago"
+        return "just now"
+    return f"{duration(seconds_ago)} ago"
+
+
+def header_text(auto_switch: bool, seconds_ago: float | None) -> str:
+    """For example `Auto-switch off · usage read 1m ago`."""
+    state = "on" if auto_switch else "off"
+    usage = "reading usage…" if seconds_ago is None else f"usage read {ago_text(seconds_ago)}"
+    return f"Auto-switch {state} · {usage}"
+
+
+def title_name(account) -> str:
+    """The short name for the menu bar: the account's name, else the part of
+    the email before the @."""
+    if account is None:
+        return ""
+    return account.name or account.email.split("@")[0]

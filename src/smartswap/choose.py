@@ -17,7 +17,11 @@ Candidate = tuple[Account, Usage | None]
 def best_account(candidates: Sequence[Candidate], now: datetime) -> Account | None:
     """The account with the most room left. Accounts with unknown usage are
     skipped. A tie goes to the lower account number."""
-    known = [(usage.highest(now), account.number, account) for account, usage in candidates if usage is not None]
+    known = [
+        (usage.highest(now), account.number, account)
+        for account, usage in candidates
+        if usage is not None and not account.disabled
+    ]
     if not known:
         return None
     return min(known, key=lambda item: (item[0], item[1]))[2]
@@ -27,7 +31,7 @@ def next_account(accounts: Sequence[Account], active_uuid: str | None) -> Accoun
     """The saved account after the active one by number, wrapping round.
     None when there is no other account to move to."""
     ordered = sorted(accounts, key=lambda a: a.number)
-    others = [a for a in ordered if a.uuid != active_uuid]
+    others = [a for a in ordered if a.uuid != active_uuid and not a.disabled]
     if not others:
         return None
     active = next((a for a in ordered if a.uuid == active_uuid), None)
@@ -60,3 +64,17 @@ def auto_switch_target(
         if account.uuid != active_uuid and usage is not None and usage.highest(now) < limit
     ]
     return best_account(under_limit, now)
+
+
+def next_available(
+    candidates: Sequence[Candidate], active_uuid: str | None, limit: float, now: datetime
+) -> Account | None:
+    """The next account by number after the active one, wrapping round, that is
+    enabled and known to be under `limit`."""
+    usable = {
+        account.uuid
+        for account, usage in candidates
+        if usage is not None and not account.disabled and usage.highest(now) < limit
+    }
+    accounts = [account for account, _ in candidates if account.uuid in usable or account.uuid == active_uuid]
+    return next_account(accounts, active_uuid)

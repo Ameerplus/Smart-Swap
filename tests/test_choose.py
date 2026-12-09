@@ -59,3 +59,22 @@ def test_auto_target_stays_when_under_limit_or_nowhere_to_go():
 def test_auto_target_counts_per_model_window():
     candidates = [(A, u(10, 20, 93)), (B, u(40))]
     assert choose.auto_switch_target(candidates, "uuid-a", 90, NOW) is B
+
+
+D_OFF = Account(4, "uuid-d", disabled=True)
+
+
+def test_disabled_accounts_are_skipped_everywhere():
+    assert choose.best_account([(D_OFF, u(1)), (A, u(50))], NOW) is A
+    assert choose.next_account([A, D_OFF], "uuid-a") is None
+    assert choose.next_account([C, D_OFF, A], "uuid-c") is A
+    assert choose.auto_switch_target([(A, u(95)), (D_OFF, u(1))], "uuid-a", 90, NOW) is None
+
+
+def test_next_available_skips_full_unknown_and_disabled():
+    candidates = [(A, u(10)), (B, u(95)), (C, None), (D_OFF, u(1))]
+    assert choose.next_available(candidates, "uuid-a", 90, NOW) is None
+    candidates.append((Account(5, "uuid-e"), u(40)))
+    assert choose.next_available(candidates, "uuid-a", 90, NOW).uuid == "uuid-e"
+    assert choose.next_available([(A, u(10)), (B, u(20)), (C, u(30))], "uuid-b", 90, NOW) is C
+    assert choose.next_available([(A, u(10)), (B, u(20)), (C, u(95))], "uuid-b", 90, NOW) is A

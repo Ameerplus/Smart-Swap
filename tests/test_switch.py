@@ -173,3 +173,27 @@ def test_switch_when_signed_out_creates_login(kc):
     switch.switch_to(kc, "uuid-bbbb")
     live = [v for (s, _), v in kc.items.items() if s == LIVE_SERVICE]
     assert json.loads(live[0]) == {"claudeAiOauth": oauth_for("b")}
+
+
+def test_set_disabled_is_saved(claude_home, kc):
+    from smartswap.store import AccountStore
+
+    switch.save_current(kc)
+    uuid = AccountStore.load().accounts[0].uuid
+    assert switch.set_disabled(uuid, True).disabled is True
+    assert AccountStore.load().accounts[0].disabled is True
+    switch.set_disabled(uuid, False)
+    assert AccountStore.load().accounts[0].disabled is False
+
+
+def test_a_switch_is_recorded_in_history(kc):
+    from smartswap import history
+
+    sign_in(kc, ACCOUNT_A, oauth_for("a"))
+    switch.save_current(kc)
+    sign_in(kc, ACCOUNT_B, oauth_for("b"))
+    switch.save_current(kc)
+    switch.switch_to(kc, "uuid-aaaa")
+    switch.switch_to(kc, "uuid-aaaa")  # already active: not recorded
+    entries = history.load()
+    assert [(e.from_number, e.to_number) for e in entries] == [(2, 1)]

@@ -1,6 +1,8 @@
-"""Smart-Swap's own settings: whether auto-switch is on, and its limit.
+"""Smart-Swap's own settings.
 
-They live in `settings.json` in the data folder, written atomically.
+They live in `settings.json` in the data folder, written atomically. A value
+that is missing or out of range falls back to its default, so an older file
+still loads.
 """
 
 from dataclasses import asdict, dataclass
@@ -9,6 +11,16 @@ from . import paths
 from .files import read_json, write_json_atomic
 
 DEFAULT_LIMIT = 90
+
+# What the menu bar title shows (SPEC.md, "The menu the user uses today").
+TITLE_NONE = "none"
+TITLE_SESSION = "session"
+TITLE_WEEKLY = "weekly"
+TITLE_BOTH = "both"
+TITLE_MODES = (TITLE_NONE, TITLE_SESSION, TITLE_WEEKLY, TITLE_BOTH)
+
+REFRESH_CHOICES = (30, 60, 300)
+LIMIT_CHOICES = (80, 90, 95, 98)
 
 
 class SettingsError(Exception):
@@ -19,15 +31,24 @@ class SettingsError(Exception):
 class Settings:
     auto_switch: bool = False
     limit: int = DEFAULT_LIMIT
+    show_name: bool = False
+    title_mode: str = TITLE_BOTH
+    show_models: bool = True
+    refresh_seconds: int = 60
 
     @classmethod
     def load(cls) -> "Settings":
         data = read_json(paths.settings_file(), default={}) or {}
         settings = cls()
-        if isinstance(data.get("auto_switch"), bool):
-            settings.auto_switch = data["auto_switch"]
+        for key in ("auto_switch", "show_name", "show_models"):
+            if isinstance(data.get(key), bool):
+                setattr(settings, key, data[key])
         if isinstance(data.get("limit"), int) and 1 <= data["limit"] <= 100:
             settings.limit = data["limit"]
+        if data.get("title_mode") in TITLE_MODES:
+            settings.title_mode = data["title_mode"]
+        if data.get("refresh_seconds") in REFRESH_CHOICES:
+            settings.refresh_seconds = data["refresh_seconds"]
         return settings
 
     def save(self) -> None:

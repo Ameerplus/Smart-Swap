@@ -33,7 +33,22 @@ def test_title_leaves_out_a_window_that_has_reset():
 
 def test_title_when_unknown_or_empty():
     assert mm.title_text(None, NOW) == "–"
-    assert mm.title_text(Usage([]), NOW) == "0%"
+    assert mm.title_text(Usage([]), NOW) == ""
+
+
+def test_title_settings():
+    u = usage(18, 22, 25)
+    assert mm.title_text(u, NOW, "session") == "18% · Fable 25%"
+    assert mm.title_text(u, NOW, "weekly", show_models=False) == "22%"
+    assert mm.title_text(u, NOW, "none", show_models=False) == ""
+    assert mm.title_text(u, NOW, "both", name="sam") == "sam · 18% · 22% · Fable 25%"
+    assert mm.title_text(None, NOW, name="sam") == "sam · –"
+
+
+def test_title_name():
+    assert mm.title_name(Account(1, "u", "sam@example.com")) == "sam"
+    assert mm.title_name(Account(1, "u", "sam@example.com", name="work")) == "work"
+    assert mm.title_name(None) == ""
 
 
 def test_icon_level_uses_the_highest_live_figure():
@@ -47,7 +62,7 @@ def test_icon_level_uses_the_highest_live_figure():
 def test_block_with_meters():
     account = Account(1, "uuid-1", "me@example.com", "Acme", "work")
     block = mm.block(AccountUsage(account, True, usage(18, 76, 94)), NOW)
-    assert block.heading == "1  work · me@example.com · Acme"
+    assert block.heading == "1  work · me@example.com"
     assert block.active and block.uuid == "uuid-1" and block.message is None
     assert [(m.label, m.figure, m.level) for m in block.meters] == [
         ("5-hour", "18%", mm.OK),
@@ -77,8 +92,13 @@ def test_active_usage():
     assert mm.active_usage([a]) is None
 
 
-def test_updated_text():
-    assert mm.updated_text(20) == "Updated just now"
-    assert mm.updated_text(60) == "Updated 1 min ago"
-    assert mm.updated_text(3 * 60 + 5) == "Updated 3 min ago"
-    assert mm.updated_text(2 * 3600) == "Updated 2h 0m ago"
+def test_header_text():
+    assert mm.header_text(False, 20) == "Auto-switch off · usage read just now"
+    assert mm.header_text(True, 60) == "Auto-switch on · usage read 1m ago"
+    assert mm.header_text(False, 2 * 3600) == "Auto-switch off · usage read 2h 0m ago"
+    assert mm.header_text(False, None) == "Auto-switch off · reading usage…"
+
+
+def test_disabled_shows_on_the_block():
+    block = mm.block(AccountUsage(Account(1, "u", "a@b.c", disabled=True), False, usage(1, 1, 1)), NOW)
+    assert block.disabled is True

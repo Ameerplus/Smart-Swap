@@ -54,6 +54,17 @@ The approved mock-up is `design/menu-design.html`, and the app icon is `design/A
 - **Menu:** one block per account: bold heading (number, name, email, "Active" on the current one), then one line per usage window. Each line has a label (5-hour, Weekly, model name), a rounded bar coloured green under 70%, orange at 70–89% and red at 90% or more, the percentage, and "resets in 2h 43m". Click a block to switch to that account.
 - Below the accounts: Switch to best, Next account, Refresh. Then Auto-switch (with a tick when on), Settings, Quit.
 
+### Menu layout (2026-12-09)
+
+The menu's parts, in order:
+
+- **Header line** (grey, not clickable): `Auto-switch off · usage read 1m ago`.
+- **One menu item per account**, so the whole block highlights together on hover and one click switches. No separators between accounts and no organisation name. Line 1: number and email in bold, then `Active` in blue on the current account. Then one line per window: label, bar, figure in bold, `resets in 11m`. The active account also has a tick in the left margin.
+- Separator, then **Switch to best**, **Rotate to next**, **Refresh now**.
+- Separator, then **More ›**, **Settings ›**, **Quit**.
+- **More ›**: Next available; separator; Add account › (Sign in to another account…, From current login, From setup-token…); Disable / enable account › (one item per account); Remove account › (one item per account); Refresh current credentials; Switch history › (grey lines such as `3 → 1   2026-12-09 14:26`, newest first).
+- **Settings ›**: Show account name in menu bar (tick); Title percentage › (None, Session (5h), Weekly (7d), Both (5h · 7d)); Show model limits in title (tick); Refresh interval › (30 seconds, 60 seconds, 5 minutes); Auto-switch accounts (tick); Auto-switch threshold › (80%, 90%, 95%, 98%); separator; Start at login (tick).
+
 ## Observed facts about Claude Code (version 2.1.332, this Mac, 2026-12-09)
 
 Observed by reading names and labels only, never secret values.

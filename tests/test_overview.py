@@ -44,3 +44,20 @@ def test_missing_saved_login(kc):
 
 def test_active_uuid(kc, claude_home):
     assert overview.active_uuid() == "uuid-aaaa"
+
+
+def test_a_renewal_failure_becomes_that_accounts_message(kc):
+    from smartswap.renew import RenewError
+
+    sign_in(kc, ACCOUNT_B, oauth_for("b"))
+    switch.save_current(kc)
+    sign_in(kc, ACCOUNT_A, oauth_for("a"))
+    switch.save_current(kc)
+
+    def failing(keychain, uuid):
+        raise RenewError("This login has ended.")
+
+    results = overview.collect(kc, AccountStore.load().accounts, fake_fetch, failing)
+    by_uuid = {r.account.uuid: r for r in results}
+    assert by_uuid["uuid-bbbb"].error == "This login has ended."
+    assert by_uuid["uuid-aaaa"].usage.windows[0].percent == 10.0

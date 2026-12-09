@@ -9,17 +9,26 @@ from smartswap.settings import DEFAULT_LIMIT, Settings, SettingsError, parse_lim
 def test_defaults():
     s = Settings.load()
     assert s.auto_switch is False and s.limit == DEFAULT_LIMIT == 90
+    assert (s.show_name, s.title_mode, s.show_models, s.refresh_seconds) == (False, "both", True, 60)
+
+
+def test_an_older_file_still_loads():
+    paths.ensure_data_dir()
+    paths.settings_file().write_text(json.dumps({"auto_switch": True, "limit": 95}))
+    assert Settings.load() == Settings(auto_switch=True, limit=95)
 
 
 def test_save_and_load():
-    Settings(auto_switch=True, limit=80).save()
-    assert Settings.load() == Settings(True, 80)
+    Settings(auto_switch=True, limit=80, show_name=True, title_mode="weekly", show_models=False, refresh_seconds=300).save()
+    assert Settings.load() == Settings(True, 80, True, "weekly", False, 300)
     assert paths.settings_file().stat().st_mode & 0o777 == 0o600
 
 
 def test_bad_values_in_file_fall_back_to_defaults():
     paths.ensure_data_dir()
-    paths.settings_file().write_text(json.dumps({"auto_switch": "yes", "limit": 500}))
+    paths.settings_file().write_text(
+        json.dumps({"auto_switch": "yes", "limit": 500, "title_mode": "loud", "refresh_seconds": 7, "show_models": 1})
+    )
     assert Settings.load() == Settings()
 
 

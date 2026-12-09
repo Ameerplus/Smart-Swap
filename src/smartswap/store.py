@@ -37,6 +37,8 @@ class Account:
     org_name: str = ""
     name: str = ""
     oauth_account: dict[str, Any] = field(default_factory=dict)
+    # A disabled account stays saved but is skipped by next, best and auto-switch.
+    disabled: bool = False
 
     @property
     def label(self) -> str:

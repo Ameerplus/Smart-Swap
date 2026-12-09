@@ -1,20 +1,22 @@
 """Usage for every saved account, gathered for display and for decisions.
 
 The active account's usage is read with the live login, which Claude Code
-keeps fresh. Every other account uses its saved login. Nothing here takes the
-switch lock, because it makes network requests and writes nothing.
+keeps fresh. Every other account uses its saved login, renewed first when it
+is about to expire (see `renew`, which takes the switch lock for that).
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from . import claude_login, store
+from . import claude_login, renew
 from .keychain import Keychain
+from .renew import RenewError
 from .store import Account
 from .usage import Usage, UsageError, fetch_usage
 
 Fetch = Callable[[dict[str, Any]], Usage]
+Renew = Callable[[Keychain, str], dict[str, Any] | None]
 
 
 @dataclass
@@ -46,13 +48,18 @@ def live_usage(keychain: Keychain, fetch: Fetch = fetch_usage) -> tuple[Usage | 
     return _usage_or_error(live.oauth if live else None, fetch)
 
 
-def collect(keychain: Keychain, accounts: list[Account], fetch: Fetch = fetch_usage) -> list[AccountUsage]:
+def collect(
+    keychain: Keychain, accounts: list[Account], fetch: Fetch = fetch_usage, renewer: Renew = renew.renew_if_needed
+) -> list[AccountUsage]:
     current = active_uuid()
     results = []
     for account in accounts:
         if account.uuid == current:
             usage, error = live_usage(keychain, fetch)
         else:
-            usage, error = _usage_or_error(store.load_login(keychain, account.uuid), fetch)
+            try:
+                usage, error = _usage_or_error(renewer(keychain, account.uuid), fetch)
+            except RenewError as failure:
+                usage, error = None, str(failure)
         results.append(AccountUsage(account, account.uuid == current, usage, error))
     return results

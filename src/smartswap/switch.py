@@ -20,7 +20,7 @@ No step here refreshes a token or touches the network.
 import getpass
 from dataclasses import dataclass
 
-from . import claude_login, store
+from . import claude_login, history, store
 from .claude_login import LiveLogin, LoginError
 from .keychain import Keychain
 from .lock import switch_lock
@@ -92,6 +92,7 @@ def switch_to(keychain: Keychain, uuid: str) -> SwitchResult:
             else:
                 keychain.delete(claude_login.LIVE_SERVICE, live.keychain_account)
             raise
+        history.record(outgoing.account.number if outgoing else None, target.number)
         return SwitchResult(target=target, already_active=False, outgoing=outgoing)
 
 
@@ -100,6 +101,17 @@ def rename(key: str, name: str) -> Account:
         accounts = AccountStore.load()
         account = accounts.find(key)
         accounts.rename(account, name)
+        accounts.save()
+        return account
+
+
+def set_disabled(uuid: str, disabled: bool) -> Account:
+    with switch_lock():
+        accounts = AccountStore.load()
+        account = accounts.by_uuid(uuid)
+        if account is None:
+            raise StoreError("That account is no longer saved.")
+        account.disabled = disabled
         accounts.save()
         return account
 

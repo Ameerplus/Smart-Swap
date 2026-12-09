@@ -122,6 +122,14 @@ How it was found: the installed binary names its Keychain item `Claude Code` + `
 
 How it was confirmed: the author chose Sign in to another account in the menu and signed in as an account that was already saved. Before and after, a one-way fingerprint of the live Keychain value was identical, and `~/.claude.json` still named the active account. The saved copy of the signed-in account was replaced. Anthropic's profile endpoint (`account.email`) said the new login belonged to that account, and usage read with it. The temporary folder and Keychain item were gone afterwards.
 
+### Setup-token accounts (measured 2026-12-09, Claude Code 2.1.332)
+
+How it was found: `claude setup-token` signs in through the browser, then prints the token in the terminal ("Your OAuth token (valid for 1 year)", starting `sk-ant-oat`) and says to use it as `CLAUDE_CODE_OAUTH_TOKEN`. It has no refresh token, and its scope is `user:inference` only.
+
+How it was confirmed: the author added such a token as a Smart-Swap account. Running `claude setup-token` did not change the live login (one-way fingerprint equal before and after). Smart-Swap switched to the token account, the author sent a message from another open window and it answered normally, and a switch back to the previous account held (Keychain, `~/.claude.json` and the connector logins all matched).
+
+Limits: usage cannot be read for such an account, and the menu bar title shows a dash while one is active.
+
 ### Not yet confirmed
 
 Nothing open at the moment. Record each new answer here with how it was measured.

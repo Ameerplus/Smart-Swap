@@ -80,6 +80,16 @@ def cmd_save(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_login(args: argparse.Namespace) -> int:
+    from . import signin
+
+    print("Signing in with Claude Code. The account Claude Code is using now stays as it is.")
+    result = signin.sign_in(keychain.default_keychain(), args.email, args.sso, args.name)
+    verb = "Added" if result.created else "Updated"
+    print(f"{verb} account {result.account.label}. Switch to it with `smartswap use {result.account.number}`.")
+    return 0
+
+
 def cmd_use(args: argparse.Namespace) -> int:
     target = AccountStore.load().find(args.account)
     _report_switch(switch.switch_to(keychain.default_keychain(), target.uuid))
@@ -187,6 +197,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("save", help="save the account Claude Code is signed in to")
     p.add_argument("name", nargs="?", help="a short name for it")
     p.set_defaults(func=cmd_save)
+
+    p = sub.add_parser("login", help="sign in to another account and save it; the active one stays")
+    p.add_argument("--email", help="the address to fill in on the sign-in page")
+    p.add_argument("--sso", action="store_true", help="sign in with SSO")
+    p.add_argument("--name", help="a short name for it")
+    p.set_defaults(func=cmd_login)
 
     p = sub.add_parser("use", help="switch to an account")
     p.add_argument("account", help="account number or name")

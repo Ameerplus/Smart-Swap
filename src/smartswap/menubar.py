@@ -11,8 +11,12 @@ until it closes. What to show comes from `menu_model`, which has the tests.
 """
 
 import fcntl
+import json
 import os
 import queue
+import shlex
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -426,6 +430,7 @@ class Controller(NSObject):
         self.item(more, "Next available", "switchAvailable:")
         more.addItem_(NSMenuItem.separatorItem())
         add = self.submenu(more, "Add account")
+        self.item(add, "Sign in to another account…", "signIn:")
         self.item(add, "From current login", "addCurrent:")
         toggle = self.submenu(more, "Disable / enable account")
         remove = self.submenu(more, "Remove account")
@@ -436,6 +441,7 @@ class Controller(NSObject):
         if not accounts:
             self.item(toggle, "No saved accounts")
             self.item(remove, "No saved accounts")
+        self.item(more, "Refresh current credentials", "addCurrent:")
         past = self.submenu(more, "Switch history")
         entries = history.load()
         for entry in entries[:20]:
@@ -523,6 +529,15 @@ class Controller(NSObject):
 
     def addCurrent_(self, sender):
         self.run_job(_action_job(_save_current), "Saving the current login…")
+
+    def signIn_(self, sender):
+        """Open Terminal for Claude Code's sign-in; the new account shows up
+        in the menu at the next refresh."""
+        command = f"{shlex.quote(sys.executable)} -m smartswap.cli login"
+        script = f'tell application "Terminal"\nactivate\ndo script {json.dumps(command)}\nend tell'
+        subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+        self.message = "Finish the sign-in in Terminal. The account appears here after it."
+        self.rebuild_when_closed()
 
     def toggleAccount_(self, sender):
         uuid = sender.representedObject()

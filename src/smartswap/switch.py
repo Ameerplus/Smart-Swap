@@ -53,6 +53,18 @@ def _save_live(keychain: Keychain, accounts: AccountStore, live: LiveLogin, name
     return SaveResult(account, created)
 
 
+def add_login(keychain: Keychain, oauth_account: dict, oauth: dict, name: str | None = None) -> SaveResult:
+    """Save a login that is not the live one, for example from a separate
+    sign-in. Claude Code's live login is not touched. If the account is the
+    active one, the live login stays as it is and only Smart-Swap's copy changes."""
+    with switch_lock():
+        accounts = AccountStore.load()
+        account, created = accounts.upsert(oauth_account, name)
+        store.save_login(keychain, account.uuid, oauth)
+        accounts.save()
+        return SaveResult(account, created)
+
+
 def save_current(keychain: Keychain, name: str | None = None) -> SaveResult:
     """Save the account Claude Code is signed in to, or refresh its saved copy."""
     with switch_lock():

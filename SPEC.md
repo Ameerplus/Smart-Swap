@@ -64,8 +64,27 @@ Observed by reading names and labels only, never secret values.
   - `mcpOAuth`: the person's MCP connector logins.
 - `~/.claude.json` holds `oauthAccount` with, among others: `accountUuid`, `emailAddress`, `displayName`, `organizationUuid`, `organizationName`, `organizationType`, `billingType`, `seatTier`. The file has many other keys that belong to Claude Code.
 
-Not yet confirmed. Measure before relying on these:
-- the usage endpoint, its headers and its response shape;
+- The login item's account attribute (`acct`) is the macOS user name. Smart-Swap reads it from the item instead of assuming it.
+
+### Usage endpoint (measured 2026-12-09, Claude Code 2.1.332)
+
+How it was found: the installed Claude Code 2.1.332 binary contains the path `/api/oauth/usage`, the base URL `https://api.anthropic.com`, the beta value `oauth-2025-04-20` and the field names `five_hour`, `seven_day`, `utilization` and `resets_at`. The source is the installed binary only; public documentation was not searched.
+
+How it was confirmed: one GET, made from a Python script that read the live access token from the Keychain in-process. Headers: `Authorization: Bearer <token>`, `anthropic-beta: oauth-2025-04-20`, `Accept: application/json`. The token was valid for another 162 minutes. Only the response's shape, numbers and timestamps were printed.
+
+What came back: status 200 and a JSON object.
+- `five_hour` and `seven_day` are objects with `utilization` (a percent from 0 to 100, for example 14.0), `utilization_precise` (13.4) and `resets_at` (ISO 8601 with offset, for example `2026-12-09T15:00:00.436780+00:00`).
+- `limits` is a list. Each entry has `kind`, `group`, `percent`, `percent_precise`, `resets_at`, `is_active` and `scope`. On a per-model limit, `scope.model.display_name` holds the model name, which is a 5-letter name on this account. Session and weekly entries have `scope: null`. Smart-Swap reads per-model windows from these entries.
+- `seven_day_opus`, `seven_day_sonnet` and about 25 other keys were `null`. `extra_usage`, `spend`, `seven_day_breakdown` and `weekly_scoped_shares` hold spend and breakdown details that Smart-Swap does not use.
+
+### Writing the Keychain item (Claude Code 2.1.332 binary and a scratch keychain)
+
+- Claude Code writes its item with `security -i`, passing the command on stdin. When the command is too long, it falls back to `security add-generic-password -U -a <acct> -s <service> -X <hex>` on the command line. The binary also has code for an overflow item ("slot", "pointer"). On this Mac the live item held only `claudeAiOauth` and `mcpOAuth`, about 39 KB.
+- Tested on a throwaway keychain file, never the login keychain: one `security -i` line may be at most 4096 characters. Longer lines fail with "unknown command". `-X <hex>` on the command line worked for a 40 KB value. `find-generic-password -w` prints a value that contains a newline as hex.
+
+### Not yet confirmed
+
+Measure before relying on these:
 - how access tokens are refreshed, and whether a refresh replaces the refresh token;
 - whether a running Claude Code picks up a switched login, and how quickly.
 

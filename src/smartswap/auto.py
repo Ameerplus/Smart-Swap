@@ -1,0 +1,51 @@
+"""One auto-switch check.
+
+`check_once` is what a timer calls (the menu bar app will call it on a
+schedule). It reads the settings, gathers usage, asks `choose` whether to
+move, and switches if so. The decision itself lives in `choose` so it can be
+tested without a Keychain or a network.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from . import choose, overview, switch
+from .keychain import Keychain
+from .overview import Fetch
+from .settings import Settings
+from .store import Account, AccountStore
+from .usage import fetch_usage
+
+
+@dataclass
+class CheckResult:
+    switched_to: Account | None
+    message: str
+
+
+def check_once(keychain: Keychain, now: datetime | None = None, fetch: Fetch = fetch_usage) -> CheckResult:
+    settings = Settings.load()
+    if not settings.auto_switch:
+        return CheckResult(None, "Auto-switch is off.")
+    now = now or datetime.now(timezone.utc)
+    accounts = AccountStore.load().accounts
+    gathered = overview.collect(keychain, accounts, fetch)
+    candidates = [(item.account, item.usage) for item in gathered]
+    active = overview.active_uuid()
+    target = choose.auto_switch_target(candidates, active, settings.limit, now)
+    if target is None:
+        active_usage = next((u for a, u in candidates if a.uuid == active), None)
+        if active_usage is None:
+            return CheckResult(None, "Usage of the active account could not be read. No switch made.")
+        if not choose.needs_switch(active_usage, settings.limit, now):
+            return CheckResult(None, f"Under {settings.limit}%. No switch needed.")
+        unknown = sum(1 for a, u in candidates if a.uuid != active and u is None)
+        if unknown:
+            return CheckResult(
+                None,
+                f"At or over {settings.limit}%, and usage could not be read for {unknown} other "
+                f"account(s). Staying on this one.",
+            )
+        return CheckResult(None, f"Every account is at or over {settings.limit}%. Staying on this one.")
+    result = switch.switch_to(keychain, target.uuid)
+    return CheckResult(result.target, f"Switched to account {result.target.label}.")

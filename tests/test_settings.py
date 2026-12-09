@@ -1,0 +1,34 @@
+import json
+
+import pytest
+
+from smartswap import paths
+from smartswap.settings import DEFAULT_LIMIT, Settings, SettingsError, parse_limit
+
+
+def test_defaults():
+    s = Settings.load()
+    assert s.auto_switch is False and s.limit == DEFAULT_LIMIT == 90
+
+
+def test_save_and_load():
+    Settings(auto_switch=True, limit=80).save()
+    assert Settings.load() == Settings(True, 80)
+    assert paths.settings_file().stat().st_mode & 0o777 == 0o600
+
+
+def test_bad_values_in_file_fall_back_to_defaults():
+    paths.ensure_data_dir()
+    paths.settings_file().write_text(json.dumps({"auto_switch": "yes", "limit": 500}))
+    assert Settings.load() == Settings()
+
+
+@pytest.mark.parametrize("text, value", [("85", 85), ("85%", 85), (" 100 ", 100), ("1", 1)])
+def test_parse_limit(text, value):
+    assert parse_limit(text) == value
+
+
+@pytest.mark.parametrize("text", ["0", "101", "abc", "", "-5", "8.5"])
+def test_parse_limit_rejects(text):
+    with pytest.raises(SettingsError):
+        parse_limit(text)

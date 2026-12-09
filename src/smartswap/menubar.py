@@ -11,6 +11,7 @@ until it closes. What to show comes from `menu_model`, which has the tests.
 """
 
 import fcntl
+from pathlib import Path
 import json
 import os
 import queue
@@ -41,6 +42,8 @@ from AppKit import (
     NSImageLeft,
     NSMenu,
     NSMenuItem,
+    NSModalResponseOK,
+    NSOpenPanel,
     NSParagraphStyleAttributeName,
     NSRoundLineCapStyle,
     NSRoundLineJoinStyle,
@@ -50,10 +53,15 @@ from AppKit import (
 from Foundation import NSObject, NSTimer
 from PyObjCTools import AppHelper
 
-from . import choose, history, keychain, login_item, menu_model, menu_views, overview, paths, signin, switch
+from . import alerts, choose, history, keychain, login_item, menu_model, menu_views, overview, paths, signin, sounds, switch
 from .cli import EXPECTED_ERRORS
 from .settings import (
+    ALERT_EVENTS,
+    ALERT_LEVEL_CHOICES,
+    ALERT_VOLUME_CHOICES,
     LIMIT_CHOICES,
+    QUIET_CHOICES,
+    SPEAK,
     REFRESH_CHOICES,
     STYLE_CARDS,
     STYLE_COMPACT,
@@ -92,6 +100,13 @@ TITLE_CHOICES = (
 )
 REFRESH_NAMES = {30: "30 seconds", 60: "60 seconds", 300: "5 minutes"}
 STYLE_CHOICES = ((STYLE_CARDS, "Cards"), (STYLE_COMPACT, "Compact"), (STYLE_RINGS, "Rings"))
+ALERT_EVENT_NAMES = (
+    ("level", "Usage reaches a level"),
+    ("switched", "Auto-switch moves to another account"),
+    ("available", "An account can be used again"),
+    ("login", "A login has ended"),
+    ("all_full", "Every account is at its limit"),
+)
 
 
 def _rgb(rgb: tuple[int, int, int]) -> NSColor:
@@ -177,20 +192,34 @@ def _gather(force: bool = False) -> dict:
 
 
 def _refresh_job(force: bool = False) -> dict:
-    """Read usage, then let auto-switch act on it when it is on. `force` is
-    Refresh now: read every account, not only those due."""
+    """Read usage, let auto-switch act on it when it is on, then decide which
+    sound alerts are new. `force` is Refresh: read every account, not only
+    those due."""
     result = _gather(force)
     settings = Settings.load()
-    if not settings.auto_switch:
-        return result
-    candidates = overview.candidates(result["items"])
-    target = choose.auto_switch_target(
-        candidates, overview.active_uuid(), settings.limit, datetime.now(timezone.utc)
-    )
-    if target is None:
-        return result
-    switched = switch.switch_to(keychain.default_keychain(), target.uuid)
-    return {"message": f"Auto-switched to account {switched.target.label}.", **_gather()}
+    switched = None
+    if settings.auto_switch:
+        candidates = overview.candidates(result["items"])
+        target = choose.auto_switch_target(
+            candidates, overview.active_uuid(), settings.limit, datetime.now(timezone.utc)
+        )
+        if target is not None:
+            done = switch.switch_to(keychain.default_keychain(), target.uuid)
+            result = {"message": f"Auto-switched to account {done.target.label}.", **_gather()}
+            switched = alerts.Alert("switched", f"Switched to {done.target.name or done.target.email}.")
+    result["alerts"] = _new_alerts(result["items"], settings, switched)
+    return result
+
+
+def _new_alerts(items, settings: Settings, switched) -> list[str]:
+    """Alerts are worked out on every read, sound on or off, so turning
+    sounds on later does not replay old ones."""
+    state = alerts.load_state()
+    found = alerts.evaluate(items, settings, state, datetime.now(timezone.utc))
+    alerts.save_state(state)
+    if switched is not None and "switched" in settings.alert_events:
+        found.insert(0, switched)
+    return [a.message for a in found]
 
 
 def _switch_job(pick: Callable[[list], str | None], none_message: str) -> Callable[[], dict]:
@@ -296,6 +325,12 @@ class Controller(NSObject):
             self.items = menu_model.keep_last_known(result["items"], self.items)
             self.updated_at = result["at"]
         self.message = result.get("message")
+        said = result.get("alerts") or []
+        if said:
+            if alerts.should_sound(self.settings, datetime.now()):
+                sounds.play(self.settings.alert_sound, self.settings.alert_volume, " ".join(said))
+            if not self.message:
+                self.message = said[0] + (f" (+{len(said) - 1} more)" if len(said) > 1 else "")
         self.update_status()
         self.rebuild_when_closed()
 
@@ -453,8 +488,44 @@ class Controller(NSObject):
         threshold = self.submenu(menu, "Auto-switch threshold")
         for percent in sorted(set(LIMIT_CHOICES) | {s.limit}):
             self.item(threshold, f"{percent}%", "setLimit:", percent, state=s.limit == percent)
+        self.build_alerts(self.submenu(menu, "Sound alerts"))
         menu.addItem_(NSMenuItem.separatorItem())
         self.item(menu, "Start at login", "toggleLogin:", state=login_item.is_on())
+
+    @objc.python_method
+    def build_alerts(self, menu):
+        s = self.settings
+        self.item(menu, "Sound alerts on", "toggleAlerts:", state=s.alerts_on)
+        menu.addItem_(NSMenuItem.separatorItem())
+        when = self.submenu(menu, "When")
+        for event, label in ALERT_EVENT_NAMES:
+            self.item(when, label, "toggleAlertEvent:", event, state=event in s.alert_events)
+        levels = self.submenu(menu, "Levels")
+        for level in ALERT_LEVEL_CHOICES:
+            self.item(levels, f"{level}%", "toggleAlertLevel:", level, state=level in s.alert_levels)
+        sound = self.submenu(menu, "Sound")
+        for name in sounds.CHIMES:
+            self.item(sound, name, "setAlertSound:", name, state=s.alert_sound == name)
+        sound.addItem_(NSMenuItem.separatorItem())
+        for name in sounds.system_sounds():
+            self.item(sound, name, "setAlertSound:", name, state=s.alert_sound == name)
+        sound.addItem_(NSMenuItem.separatorItem())
+        self.item(sound, "Speak the message", "setAlertSound:", SPEAK, state=s.alert_sound == SPEAK)
+        custom = s.alert_sound not in (*sounds.CHIMES, *sounds.system_sounds(), SPEAK)
+        title = f"Your file: {Path(s.alert_sound).name}" if custom else "Choose a file…"
+        self.item(sound, title, "chooseAlertFile:", state=custom)
+        volume = self.submenu(menu, "Volume")
+        for value in ALERT_VOLUME_CHOICES:
+            self.item(volume, f"{value}%", "setAlertVolume:", value, state=s.alert_volume == value)
+        scope = self.submenu(menu, "Which accounts")
+        for value, label in (("active", "Active account only"), ("all", "All accounts")):
+            self.item(scope, label, "setAlertScope:", value, state=s.alert_scope == value)
+        quiet = self.submenu(menu, "Quiet hours")
+        for value in QUIET_CHOICES:
+            label = value.replace("-", " – ") if value else "Off"
+            self.item(quiet, label, "setQuietHours:", value, state=s.quiet_hours == value)
+        menu.addItem_(NSMenuItem.separatorItem())
+        self.item(menu, "Play a test alert", "testAlert:")
 
     def menuWillOpen_(self, menu):
         if menu is self.menu:
@@ -602,6 +673,46 @@ class Controller(NSObject):
 
     def toggleShowName_(self, sender):
         self.change_settings(show_name=not self.settings.show_name)
+
+    def toggleAlerts_(self, sender):
+        self.change_settings(alerts_on=not self.settings.alerts_on)
+
+    def toggleAlertEvent_(self, sender):
+        event = sender.representedObject()
+        chosen = set(self.settings.alert_events) ^ {event}
+        self.change_settings(alert_events=[e for e in ALERT_EVENTS if e in chosen])
+
+    def toggleAlertLevel_(self, sender):
+        level = int(sender.representedObject())
+        self.change_settings(alert_levels=sorted(set(self.settings.alert_levels) ^ {level}))
+
+    def setAlertSound_(self, sender):
+        choice = sender.representedObject()
+        self.change_settings(alert_sound=choice)
+        sounds.play(choice, self.settings.alert_volume, "This is how Smart-Swap alerts sound.")
+
+    def chooseAlertFile_(self, sender):
+        NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+        panel = NSOpenPanel.openPanel()
+        panel.setTitle_("Choose an alert sound")
+        panel.setAllowedFileTypes_(["aiff", "aif", "wav", "mp3", "m4a", "caf"])
+        if panel.runModal() == NSModalResponseOK and panel.URL() is not None:
+            path = str(panel.URL().path())
+            self.change_settings(alert_sound=path)
+            sounds.play(path, self.settings.alert_volume)
+
+    def setAlertVolume_(self, sender):
+        self.change_settings(alert_volume=int(sender.representedObject()))
+        sounds.play(self.settings.alert_sound, self.settings.alert_volume, "This loud.")
+
+    def setAlertScope_(self, sender):
+        self.change_settings(alert_scope=sender.representedObject())
+
+    def setQuietHours_(self, sender):
+        self.change_settings(quiet_hours=sender.representedObject())
+
+    def testAlert_(self, sender):
+        sounds.play(self.settings.alert_sound, self.settings.alert_volume, "Smart-Swap test alert.")
 
     def setMenuStyle_(self, sender):
         self.change_settings(menu_style=sender.representedObject())

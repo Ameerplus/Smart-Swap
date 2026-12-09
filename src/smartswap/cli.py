@@ -448,6 +448,78 @@ def cmd_config(args: argparse.Namespace) -> int:
     return 0
 
 
+ALERT_HELP = (
+    "Use: smartswap alerts [on | off | test | sounds | sound <name or file> | levels <n> [<n> ...] | "
+    "volume <0-100> | scope active|all | quiet <22:00-08:00 | off> | when <event,event,...>]"
+)
+
+
+def cmd_alerts(args: argparse.Namespace) -> int:
+    from . import sounds
+    from .settings import ALERT_EVENTS, ALERT_SCOPES, SPEAK, parse_quiet
+
+    settings = Settings.load()
+    action, values = args.action, args.values
+    if action == "on" or action == "off":
+        settings.alerts_on = action == "on"
+    elif action == "test":
+        if not sounds.play(settings.alert_sound, settings.alert_volume, "Smart-Swap test alert.", wait=True):
+            raise SettingsError(f"The sound {settings.alert_sound!r} was not found. Pick one with `smartswap alerts sounds`.")
+        print("Played a test alert.")
+        return 0
+    elif action == "sounds":
+        print("Smart-Swap's own: " + ", ".join(sounds.CHIMES))
+        print("This Mac's: " + ", ".join(sounds.system_sounds()))
+        print(f"Also: {SPEAK} (says the alert out loud), or the path to your own sound file.")
+        return 0
+    elif action == "sound":
+        choice = " ".join(values)
+        if choice != SPEAK and sounds.sound_path(choice) is None:
+            raise SettingsError(f"No sound called {choice!r}. See `smartswap alerts sounds`.")
+        settings.alert_sound = choice if choice in (*sounds.CHIMES, *sounds.system_sounds(), SPEAK) else str(
+            sounds.sound_path(choice)
+        )
+    elif action == "levels":
+        try:
+            levels = sorted({int(v.rstrip("%")) for v in values})
+        except ValueError:
+            raise SettingsError("Levels are whole numbers, for example `smartswap alerts levels 70 90`.") from None
+        if not levels or not all(1 <= v <= 100 for v in levels):
+            raise SettingsError("Levels are whole numbers from 1 to 100, for example `smartswap alerts levels 70 90`.")
+        settings.alert_levels = levels
+    elif action == "volume":
+        if len(values) != 1 or not values[0].rstrip("%").isdigit() or not 0 <= int(values[0].rstrip("%")) <= 100:
+            raise SettingsError("Volume is a whole number from 0 to 100.")
+        settings.alert_volume = int(values[0].rstrip("%"))
+    elif action == "scope":
+        if values[:1] not in ([s] for s in ALERT_SCOPES):
+            raise SettingsError("Scope is active (the active account only) or all.")
+        settings.alert_scope = values[0]
+    elif action == "quiet":
+        text = values[0] if values else ""
+        if text == "off":
+            text = ""
+        if text and parse_quiet(text) is None:
+            raise SettingsError("Quiet hours look like 22:00-08:00, or off.")
+        settings.quiet_hours = text
+    elif action == "when":
+        chosen = [e.strip() for e in ",".join(values).split(",") if e.strip()]
+        unknown = [e for e in chosen if e not in ALERT_EVENTS]
+        if unknown:
+            raise SettingsError(f"Unknown event {unknown[0]!r}. Events: {', '.join(ALERT_EVENTS)}.")
+        settings.alert_events = [e for e in ALERT_EVENTS if e in chosen]
+    elif action not in (None, "status"):
+        raise SettingsError(ALERT_HELP)
+    settings.save()
+    print(f"Sound alerts: {'on' if settings.alerts_on else 'off'}")
+    print(f"  when:    {', '.join(settings.alert_events) or 'never'}")
+    print(f"  levels:  {', '.join(f'{v}%' for v in settings.alert_levels) or 'none'}")
+    print(f"  sound:   {settings.alert_sound}, volume {settings.alert_volume}%")
+    print(f"  for:     {'the active account only' if settings.alert_scope == 'active' else 'all accounts'}")
+    print(f"  quiet:   {settings.quiet_hours or 'off'}")
+    return 0
+
+
 def cmd_menubar(args: argparse.Namespace) -> int:
     if args.action == "run":
         from . import menubar  # AppKit loads only here, never for other commands
@@ -599,6 +671,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("purge", help="remove all Smart-Swap data from this Mac (asks first)")
     p.add_argument("--yes", "-y", action="store_true", help="do not ask")
     p.set_defaults(func=cmd_purge)
+
+    p = sub.add_parser("alerts", help="sound alerts: show, turn on or off, test, or change them")
+    p.add_argument("action", nargs="?", help="on, off, test, sounds, sound, levels, volume, scope, quiet or when")
+    p.add_argument("values", nargs="*")
+    p.set_defaults(func=cmd_alerts)
 
     p = sub.add_parser("menubar", help="run the menu bar app, now and at login")
     p.add_argument("action", choices=["start", "stop", "status", "run"])

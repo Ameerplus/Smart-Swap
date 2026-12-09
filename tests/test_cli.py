@@ -279,3 +279,26 @@ def test_config_menu_style(capsys):
     assert Settings.load().menu_style == "compact"
     code, _, err = run(capsys, "config", "set", "menu-style", "fancy")
     assert code == 1 and "cards, compact, rings" in err
+
+
+def test_alerts_command(capsys, monkeypatch):
+    from smartswap import sounds
+
+    code, out, _ = run(capsys, "alerts")
+    assert code == 0 and "Sound alerts: off" in out and "levels:  70%, 90%" in out
+    run(capsys, "alerts", "on")
+    run(capsys, "alerts", "levels", "80", "95%")
+    run(capsys, "alerts", "sound", "Smart-Swap", "Soft")
+    run(capsys, "alerts", "volume", "50")
+    run(capsys, "alerts", "scope", "all")
+    run(capsys, "alerts", "quiet", "22:00-08:00")
+    run(capsys, "alerts", "when", "level,login")
+    s = Settings.load()
+    assert (s.alerts_on, s.alert_levels, s.alert_sound, s.alert_volume, s.alert_scope, s.quiet_hours, s.alert_events) == (
+        True, [80, 95], "Smart-Swap Soft", 50, "all", "22:00-08:00", ["level", "login"])
+    for bad in (["levels", "x"], ["volume", "200"], ["scope", "some"], ["quiet", "25:00-1"], ["when", "boom"],
+                ["sound", "No Such Sound"], ["dance"]):
+        assert run(capsys, "alerts", *bad)[0] == 1, bad
+    played = []
+    monkeypatch.setattr(sounds, "play", lambda *a, **k: played.append(a) or True)
+    assert run(capsys, "alerts", "test")[0] == 0 and played

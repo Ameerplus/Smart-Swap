@@ -43,3 +43,16 @@ def test_parse_limit(text, value):
 def test_parse_limit_rejects(text):
     with pytest.raises(SettingsError):
         parse_limit(text)
+
+
+def test_alert_settings_and_quiet_hours():
+    from smartswap.settings import parse_quiet
+
+    s = Settings.load()
+    assert (s.alerts_on, s.alert_levels, s.alert_sound, s.alert_scope, s.quiet_hours) == (False, [70, 90], "Glass", "active", "")
+    paths.ensure_data_dir()
+    paths.settings_file().write_text(json.dumps({"alert_levels": [90, 70, 500, "x"], "alert_events": ["level", "nope"],
+                                                 "quiet_hours": "25:00-01:00", "alert_volume": 101}))
+    s = Settings.load()
+    assert s.alert_levels == [70, 90] and s.alert_events == ["level"] and s.quiet_hours == "" and s.alert_volume == 75
+    assert parse_quiet("22:00-08:00") == (1320, 480) and parse_quiet("bad") is None

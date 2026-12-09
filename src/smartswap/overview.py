@@ -9,11 +9,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from . import claude_login, renew, runas
+from . import claude_login, renew, runas, usage_cache
+from .display_time import duration
 from .keychain import Keychain
 from .renew import RenewError
+from .settings import Settings
 from .store import Account
-from .usage import Usage, UsageError, fetch_usage
+from .usage import RateLimited, Usage, UsageError, fetch_usage
 
 Fetch = Callable[[dict[str, Any]], Usage]
 Renew = Callable[[Keychain, str], dict[str, Any] | None]
@@ -27,6 +29,9 @@ class AccountUsage:
     error: str | None = None
     # Its login is held by `smartswap run` in a terminal, so it cannot be switched to.
     in_run: bool = False
+    # When the figures were read, and whether Anthropic asked Smart-Swap to wait.
+    read_at: float | None = None
+    waiting: bool = False
 
 
 def candidates(items: list[AccountUsage]) -> list[tuple[Account, Usage | None]]:
@@ -45,35 +50,75 @@ def active_uuid() -> str | None:
     return uuid if isinstance(uuid, str) and uuid else None
 
 
-def _usage_or_error(oauth: dict[str, Any] | None, fetch: Fetch) -> tuple[Usage | None, str | None]:
-    if oauth is None:
-        return None, "No saved login. Sign in to this account with Claude Code and run `smartswap save`."
+Login = Callable[[], dict[str, Any] | None]
+
+
+def _read(
+    uuid: str | None, active: bool, login: Login, fetch: Fetch, force: bool = False
+) -> tuple[Usage | None, str | None, float | None, bool]:
+    """Usage for one account through the shared record (see `usage_cache`).
+    Returns (usage, error, when it was read, whether Smart-Swap is waiting)."""
+    now = usage_cache.now()
+    entry = usage_cache.get(uuid) if uuid else usage_cache.Entry()
+    refresh = Settings.load().refresh_seconds
+    if uuid and not usage_cache.due(entry, active, refresh, now, force):
+        waiting = now < entry.wait_until
+        if entry.usage is not None:
+            return entry.usage, None, entry.read_at, waiting
+        return None, f"Anthropic asked Smart-Swap to read usage less often. Trying again in {duration(entry.wait_until - now)}.", None, True
     try:
-        return fetch(oauth), None
+        oauth = login()
+    except RenewError as failure:
+        return None, str(failure), None, False
+    if oauth is None:
+        return None, "No saved login. Sign in to this account with Claude Code and run `smartswap save`.", None, False
+    try:
+        usage = fetch(oauth)
+    except RateLimited:
+        if not uuid:
+            return None, "Anthropic asked Smart-Swap to read usage less often. Try again in a few minutes.", None, True
+        entry = usage_cache.record_refusal(uuid, now)
+        if entry.usage is not None:
+            return entry.usage, None, entry.read_at, True
+        return None, f"Anthropic asked Smart-Swap to read usage less often. Trying again in {duration(entry.wait_until - now)}.", None, True
     except UsageError as error:
-        return None, str(error)
+        return None, str(error), None, False
+    if uuid:
+        usage_cache.record_read(uuid, usage, now)
+    return usage, None, now, False
 
 
 def live_usage(keychain: Keychain, fetch: Fetch = fetch_usage) -> tuple[Usage | None, str | None]:
     """Usage of the account Claude Code is signed in to right now."""
-    live = claude_login.read_live_login(keychain)
-    return _usage_or_error(live.oauth if live else None, fetch)
+
+    def login():
+        live = claude_login.read_live_login(keychain)
+        return live.oauth if live else None
+
+    usage, error, _, _ = _read(active_uuid(), True, login, fetch)
+    return usage, error
 
 
 def collect(
-    keychain: Keychain, accounts: list[Account], fetch: Fetch = fetch_usage, renewer: Renew = renew.renew_if_needed
+    keychain: Keychain,
+    accounts: list[Account],
+    fetch: Fetch = fetch_usage,
+    renewer: Renew = renew.renew_if_needed,
+    force: bool = False,
 ) -> list[AccountUsage]:
     runas.reclaim(keychain)  # check in runs that ended without doing it
     current = active_uuid()
     held = runas.checked_out()
     results = []
     for account in accounts:
-        if account.uuid == current:
-            usage, error = live_usage(keychain, fetch)
+        active = account.uuid == current
+        if active:
+            def login():
+                live = claude_login.read_live_login(keychain)
+                return live.oauth if live else None
         else:
-            try:
-                usage, error = _usage_or_error(renewer(keychain, account.uuid), fetch)
-            except RenewError as failure:
-                usage, error = None, str(failure)
-        results.append(AccountUsage(account, account.uuid == current, usage, error, account.uuid in held))
+            def login(uuid=account.uuid):
+                return renewer(keychain, uuid)
+        usage, error, read_at, waiting = _read(account.uuid, active, login, fetch, force)
+        results.append(AccountUsage(account, active, usage, error, account.uuid in held, read_at, waiting))
     return results

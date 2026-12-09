@@ -6,10 +6,11 @@ under 70% is fine, 70-89% is getting low, 90% or more is almost out. A window
 whose reset time has passed does not count.
 """
 
+import time
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
-from .display import duration
+from .display_time import duration
 from .overview import AccountUsage
 from .settings import TITLE_BOTH, TITLE_SESSION, TITLE_WEEKLY
 from .usage import FIVE_HOUR, WEEKLY, Usage, Window
@@ -111,6 +112,8 @@ def block(item: AccountUsage, now: datetime) -> Block:
     if not item.usage.windows:
         result.message = "No usage reported yet."
         return result
+    if item.waiting and item.read_at is not None:
+        result.message = f"Figures from {ago_text(time.time() - item.read_at)}. Anthropic asked to read usage less often."
     for window in item.usage.windows:
         live = window.is_live(now)
         percent = window.percent if live else 0.0

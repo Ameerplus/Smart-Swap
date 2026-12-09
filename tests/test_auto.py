@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import pytest
 from conftest import ACCOUNT_A, ACCOUNT_B, live_value, oauth_for, sign_in
 
-from smartswap import auto, overview, switch
+from smartswap import usage_cache, auto, overview, switch
 from smartswap.settings import Settings
 from smartswap.usage import Usage, UsageError, Window
 
@@ -43,6 +43,7 @@ def test_switches_when_over_limit(saved):
 def test_stays_when_under_limit_or_all_full(saved):
     Settings(auto_switch=True, limit=90).save()
     assert auto.check_once(saved, NOW, fetch_with({"a": 50, "b": 0})).switched_to is None
+    usage_cache.cache_file().unlink()  # a later read, after the paced interval
     result = auto.check_once(saved, NOW, fetch_with({"a": 95, "b": 92}))
     assert result.switched_to is None and "Every other account" in result.message
     assert overview.active_uuid() == "uuid-aaaa"

@@ -2,25 +2,12 @@
 
 from datetime import datetime
 
+from .display_time import duration
 from .overview import AccountUsage
 from .store import Account
 from .usage import Usage, Window
 
 LABEL_WIDTH = 8
-
-
-def duration(seconds: float) -> str:
-    """`2h 43m`, `3d 4h` or `12m`. Anything under a minute is `under 1m`."""
-    minutes = int(seconds // 60)
-    if minutes < 1:
-        return "under 1m"
-    days, rest = divmod(minutes, 60 * 24)
-    hours, mins = divmod(rest, 60)
-    if days:
-        return f"{days}d {hours}h"
-    if hours:
-        return f"{hours}h {mins}m"
-    return f"{mins}m"
 
 
 def window_line(window: Window, now: datetime) -> str:
@@ -50,7 +37,11 @@ def account_heading(account: Account, active: bool) -> str:
 
 
 def account_block(item: AccountUsage, now: datetime) -> list[str]:
-    return [account_heading(item.account, item.active), *usage_lines(item.usage, item.error, now)]
+    lines = [account_heading(item.account, item.active), *usage_lines(item.usage, item.error, now)]
+    if item.waiting and item.usage is not None and item.read_at is not None:
+        ago = duration(now.timestamp() - item.read_at)
+        lines.append(f"  (figures from {ago} ago; Anthropic asked to read usage less often)")
+    return lines
 
 
 def account_data(item: AccountUsage, now: datetime) -> dict:

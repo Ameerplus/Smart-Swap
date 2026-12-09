@@ -229,19 +229,20 @@ class Worker:
 
 # Jobs. Each runs on the worker thread and returns what the menu should show.
 
-def _gather() -> dict:
+def _gather(force: bool = False) -> dict:
     kc = keychain.default_keychain()
     added = switch.auto_save_active(kc)
-    items = overview.collect(kc, AccountStore.load().accounts)
+    items = overview.collect(kc, AccountStore.load().accounts, force=force)
     result = {"items": items, "at": time.time()}
     if added is not None:
         result["message"] = f"Added account {added.account.label}, the one Claude Code uses."
     return result
 
 
-def _refresh_job() -> dict:
-    """Read usage, then let auto-switch act on it when it is on."""
-    result = _gather()
+def _refresh_job(force: bool = False) -> dict:
+    """Read usage, then let auto-switch act on it when it is on. `force` is
+    Refresh now: read every account, not only those due."""
+    result = _gather(force)
     settings = Settings.load()
     if not settings.auto_switch:
         return result
@@ -513,7 +514,8 @@ class Controller(NSObject):
                 return
             self.run_job(_refresh_job, self.message)
             return
-        self.run_job(_refresh_job, "Reading usage…")
+        forced = isinstance(sender, NSMenuItem)  # Refresh now, clicked
+        self.run_job(lambda: _refresh_job(forced), "Reading usage…")
 
     def tick_(self, timer):
         if self.updated_at is not None:

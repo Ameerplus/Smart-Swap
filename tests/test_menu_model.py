@@ -117,3 +117,10 @@ def test_keep_last_known_after_a_failed_read():
 def test_in_run_shows_on_the_block():
     item = AccountUsage(Account(1, "u", "a@b.c"), False, usage(1, 1, 1), None, True)
     assert mm.block(item, NOW).in_run is True
+
+
+def test_waiting_figures_say_how_old_they_are():
+    import time as _time
+
+    item = AccountUsage(Account(1, "u"), True, usage(10, 10, 10), None, False, _time.time() - 240, True)
+    assert mm.block(item, NOW).message.startswith("Figures from 4m 0s ago") or mm.block(item, NOW).message.startswith("Figures from 4m ago")

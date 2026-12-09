@@ -36,6 +36,11 @@ class UsageError(Exception):
     """Usage could not be read. The message is safe to show."""
 
 
+class RateLimited(UsageError):
+    """Anthropic answered 429: too many usage reads. Its Retry-After was 0 when
+    measured (2026-12-09), so the caller decides how long to wait."""
+
+
 @dataclass
 class Window:
     label: str
@@ -140,6 +145,25 @@ def fetch_usage(oauth: dict[str, Any]) -> Usage:
         raise UsageError("Anthropic sent usage in a format Smart-Swap does not know.") from None
     if status == 401:
         raise UsageError("Login no longer accepted. Try Refresh now in a minute; if it stays, sign in to this account again.")
+    if status == 429:
+        raise RateLimited("Anthropic asked Smart-Swap to read usage less often.")
     if status != 200 or not isinstance(data, dict):
         raise UsageError(f"Anthropic answered with status {status}. Try again later.")
     return parse_usage(data)
+
+
+def usage_to_data(usage: Usage) -> list[dict[str, Any]]:
+    return [
+        {"label": w.label, "percent": w.percent, "resets_at": w.resets_at.isoformat() if w.resets_at else None}
+        for w in usage.windows
+    ]
+
+
+def usage_from_data(data: Any) -> Usage | None:
+    if not isinstance(data, list):
+        return None
+    windows = []
+    for item in data:
+        if isinstance(item, dict) and isinstance(item.get("label"), str) and (p := _number(item.get("percent"))) is not None:
+            windows.append(Window(item["label"], p, _parse_time(item.get("resets_at"))))
+    return Usage(windows)

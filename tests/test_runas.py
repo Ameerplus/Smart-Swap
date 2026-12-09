@@ -77,9 +77,17 @@ def test_run_folder_shares_settings_but_not_account_files(b_inactive):
     assert not (folder / "policy-limits.json").exists() and not (folder / "daemon").exists()
 
 
-def test_the_active_account_is_refused(b_inactive):
+def test_the_active_account_runs_plain_claude(b_inactive):
+    calls = []
+
+    def runner(command, env):
+        calls.append((command, "CLAUDE_CONFIG_DIR" in env))
+        return subprocess.CompletedProcess(command, 0)
+
+    assert runas.run(b_inactive, "work", ["-p", "hi"], runner=runner) == 0
+    assert calls == [(["claude", "-p", "hi"], False)] and runas.checked_out() == set()
     with pytest.raises(StoreError, match="active one"):
-        runas.run(b_inactive, "work", [], runner=None)
+        runas.check_out(b_inactive, "work", 1)
 
 
 def test_a_closed_terminal_is_checked_in_later(b_inactive):
@@ -139,3 +147,12 @@ def test_map_and_unmap(b_inactive, tmp_path, capsys):
     assert "home" in capsys.readouterr().out
     assert cli.main(["unmap", str(tmp_path)]) == 0
     assert folders.account_for(tmp_path) is None
+
+
+def test_rc_runs_remote_control_as_the_account(b_inactive, monkeypatch):
+    calls = []
+    monkeypatch.setattr(runas, "run", lambda kc, key, extra: calls.append((key, extra)) or 0)
+    assert cli.main(["rc", "home", "laptop"]) == 0
+    assert calls == [("home", ["--remote-control", "laptop"])]
+    cli.main(["rc", "home"])
+    assert calls[-1] == ("home", ["--remote-control"])

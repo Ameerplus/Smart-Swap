@@ -199,7 +199,14 @@ def reclaim(keychain: Keychain, alive: Alive = _alive) -> None:
 
 
 def run(keychain: Keychain, key: str, claude_args: list[str], runner=subprocess.run) -> int:
-    """Run `claude` as the account in this terminal and wait for it to end."""
+    """Run `claude` as the account in this terminal and wait for it to end.
+    For the active account that is plain `claude`, with nothing checked out."""
+    account = AccountStore.load().find(key)
+    if account.uuid == (claude_login.read_oauth_account() or {}).get("accountUuid"):
+        try:
+            return runner(["claude", *claude_args], env=dict(os.environ)).returncode
+        except FileNotFoundError:
+            raise StoreError("Claude Code's `claude` command was not found. Install Claude Code first.") from None
     pid = os.getpid()
     account = check_out(keychain, key, pid)
     try:

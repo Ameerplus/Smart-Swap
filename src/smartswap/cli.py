@@ -288,6 +288,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     return runas.run(keychain.default_keychain(), key, extra)
 
 
+def cmd_rc(args: argparse.Namespace) -> int:
+    from . import runas
+
+    extra = ["--remote-control", *([args.name] if args.name else [])]
+    return runas.run(keychain.default_keychain(), args.account, extra)
+
+
 def cmd_map(args: argparse.Namespace) -> int:
     from pathlib import Path
 
@@ -319,6 +326,38 @@ def cmd_unmap(args: argparse.Namespace) -> int:
         return 0
     print(f"{folder} was not linked to an account.")
     return 1
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    from . import watch
+
+    return watch.run()
+
+
+def cmd_tokens(args: argparse.Namespace) -> int:
+    from . import token_stats
+
+    if args.hours <= 0:
+        raise SettingsError("--hours must be more than 0.")
+    for line in token_stats.report(args.hours):
+        print(line)
+    return 0
+
+
+def cmd_purge(args: argparse.Namespace) -> int:
+    from . import purge
+
+    question = (
+        "Remove all Smart-Swap data from this Mac: saved logins, settings, the menu bar app and its login item? "
+        "Claude Code stays signed in to the account it uses now. This cannot be undone. [y/N] "
+    )
+    if not args.yes and not _ask(question):
+        print("Nothing removed.")
+        return 1
+    for line in purge.purge(keychain.default_keychain()):
+        print(f"Smart-Swap {line}.")
+    print("To remove the command too: uv tool uninstall smartswap")
+    return 0
 
 
 def cmd_export(args: argparse.Namespace) -> int:
@@ -490,6 +529,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.set_defaults(func=cmd_run)
 
+    p = sub.add_parser("rc", help="start a Remote Control session as an account")
+    p.add_argument("account", help="account number or name")
+    p.add_argument("name", nargs="?", help="a name for the session")
+    p.set_defaults(func=cmd_rc)
+
     p = sub.add_parser("map", help="link a folder to an account for `smartswap run`, or list links")
     p.add_argument("account", nargs="?")
     p.add_argument("folder", nargs="?", help="defaults to this folder")
@@ -514,6 +558,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("key", nargs="?")
     p.add_argument("value", nargs="?")
     p.set_defaults(func=cmd_config)
+
+    sub.add_parser("watch", help="a live view of every account in the terminal").set_defaults(func=cmd_watch)
+
+    p = sub.add_parser("tokens", help="tokens sent and received per prompt on this Mac")
+    p.add_argument("--hours", type=float, default=24, help="how far back to look (default 24)")
+    p.set_defaults(func=cmd_tokens)
+
+    p = sub.add_parser("purge", help="remove all Smart-Swap data from this Mac (asks first)")
+    p.add_argument("--yes", "-y", action="store_true", help="do not ask")
+    p.set_defaults(func=cmd_purge)
 
     p = sub.add_parser("menubar", help="run the menu bar app, now and at login")
     p.add_argument("action", choices=["start", "stop", "status", "run"])

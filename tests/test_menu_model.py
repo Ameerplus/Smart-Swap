@@ -123,4 +123,4 @@ def test_waiting_figures_say_how_old_they_are():
     import time as _time
 
     item = AccountUsage(Account(1, "u"), True, usage(10, 10, 10), None, False, _time.time() - 240, True)
-    assert mm.block(item, NOW).message.startswith("Figures from 4m 0s ago") or mm.block(item, NOW).message.startswith("Figures from 4m ago")
+    assert mm.block(item, NOW).message.startswith("Figures from 4m ago.")

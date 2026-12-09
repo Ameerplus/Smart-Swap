@@ -146,12 +146,15 @@ def block(item: AccountUsage, now: datetime) -> Block:
         return result
     if item.waiting and item.read_at is not None:
         result.message = f"Figures from {ago_text(time.time() - item.read_at)}. Anthropic asked to read usage less often."
+    previous_reset = None
     for window in item.usage.windows:
         live = window.is_live(now)
         percent = window.percent if live else 0.0
-        result.meters.append(
-            Meter(window.label, percent, level(percent), _whole(percent), reset_text(window, now))
-        )
+        reset = reset_text(window, now)
+        # A per-model window usually resets with the weekly one: say it once.
+        shown = "" if reset and reset == previous_reset else reset
+        previous_reset = reset
+        result.meters.append(Meter(window.label, percent, level(percent), _whole(percent), shown))
     return result
 
 

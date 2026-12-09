@@ -149,3 +149,10 @@ def test_updated_text():
     assert mm.updated_text(20) == "Updated just now"
     assert mm.updated_text(185) == "Updated 3 min ago"
     assert mm.updated_text(2 * 3600) == "Updated 2h 0m ago"
+
+
+def test_a_reset_time_is_said_once():
+    shared = NOW + timedelta(days=6)
+    u = Usage([Window("5-hour", 10, LATER), Window("Weekly", 10, shared), Window("Fable", 10, shared)])
+    meters = mm.block(AccountUsage(Account(1, "u"), True, u), NOW).meters
+    assert [m.reset for m in meters] == ["resets in 2h 43m", "resets in 6d 0h", ""]

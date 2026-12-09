@@ -36,28 +36,21 @@ from AppKit import (
     NSFont,
     NSFontAttributeName,
     NSFontWeightRegular,
-    NSFontWeightSemibold,
     NSForegroundColorAttributeName,
     NSImage,
     NSImageLeft,
     NSMenu,
     NSMenuItem,
-    NSMutableAttributedString,
-    NSMutableParagraphStyle,
     NSParagraphStyleAttributeName,
     NSRoundLineCapStyle,
     NSRoundLineJoinStyle,
     NSStatusBar,
-    NSTextAlignmentLeft,
-    NSTextAlignmentRight,
-    NSTextAttachment,
-    NSTextTab,
     NSVariableStatusItemLength,
 )
 from Foundation import NSObject, NSTimer
 from PyObjCTools import AppHelper
 
-from . import choose, history, keychain, login_item, menu_model, overview, paths, signin, switch
+from . import choose, history, keychain, login_item, menu_model, menu_views, overview, paths, signin, switch
 from .cli import EXPECTED_ERRORS
 from .settings import LIMIT_CHOICES, REFRESH_CHOICES, TITLE_BOTH, TITLE_NONE, TITLE_SESSION, TITLE_WEEKLY, Settings
 from .store import AccountStore
@@ -79,10 +72,6 @@ METER_COLOURS = {
     menu_model.OUT: (0xE5, 0x37, 0x2C),
 }
 
-BAR_WIDTH = 84.0
-BAR_HEIGHT = 6.0
-# Tab stops for a usage line: bar, figure (right-aligned), reset time.
-BAR_AT, FIGURE_AT, RESET_AT = 58.0, 180.0, 192.0
 
 TITLE_CHOICES = (
     (TITLE_NONE, "None"),
@@ -122,24 +111,6 @@ def icon_image(level: str) -> NSImage:
     return image
 
 
-def bar_image(percent: float, level: str) -> NSImage:
-    """A rounded track with a coloured fill. Drawn when shown, so the track
-    follows light and dark mode."""
-
-    def draw(rect):
-        radius = BAR_HEIGHT / 2
-        NSColor.labelColor().colorWithAlphaComponent_(0.15).setFill()
-        NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(((0, 0), (BAR_WIDTH, BAR_HEIGHT)), radius, radius).fill()
-        width = BAR_WIDTH * max(0.0, min(percent, 100.0)) / 100
-        if width > 0:
-            _rgb(METER_COLOURS[level]).setFill()
-            width = max(width, BAR_HEIGHT)
-            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(((0, 0), (width, BAR_HEIGHT)), radius, radius).fill()
-        return True
-
-    return NSImage.imageWithSize_flipped_drawingHandler_((BAR_WIDTH, BAR_HEIGHT), False, draw)
-
-
 def _font(size: float, weight=NSFontWeightRegular, digits: bool = False) -> NSFont:
     if digits:
         return NSFont.monospacedDigitSystemFontOfSize_weight_(size, weight)
@@ -151,53 +122,6 @@ def _text(text: str, font: NSFont, colour: NSColor, paragraph=None) -> NSAttribu
     if paragraph is not None:
         attrs[NSParagraphStyleAttributeName] = paragraph
     return NSAttributedString.alloc().initWithString_attributes_(text, attrs)
-
-
-def _line_style(tabs: bool):
-    style = NSMutableParagraphStyle.alloc().init()
-    style.setLineSpacing_(1.0)
-    if tabs:
-        style.setTabStops_(
-            [
-                NSTextTab.alloc().initWithTextAlignment_location_options_(NSTextAlignmentLeft, BAR_AT, {}),
-                NSTextTab.alloc().initWithTextAlignment_location_options_(NSTextAlignmentRight, FIGURE_AT, {}),
-                NSTextTab.alloc().initWithTextAlignment_location_options_(NSTextAlignmentLeft, RESET_AT, {}),
-            ]
-        )
-    return style
-
-
-def account_title(block: menu_model.Block) -> NSAttributedString:
-    """One account as one menu item: the heading, then a line per window."""
-    out = NSMutableAttributedString.alloc().init()
-    plain = _line_style(False)
-    dim = block.disabled
-    head_colour = NSColor.secondaryLabelColor() if dim else NSColor.labelColor()
-    out.appendAttributedString_(_text(block.heading, _font(13, NSFontWeightSemibold), head_colour, plain))
-    if block.active:
-        out.appendAttributedString_(_text("  Active", _font(12, NSFontWeightSemibold), NSColor.systemBlueColor(), plain))
-    if block.disabled:
-        out.appendAttributedString_(_text("  Disabled", _font(12), NSColor.secondaryLabelColor(), plain))
-    if block.in_run:
-        out.appendAttributedString_(_text("  In a terminal", _font(12), NSColor.secondaryLabelColor(), plain))
-    style = _line_style(True)
-    small = _font(12)
-    for meter in block.meters:
-        out.appendAttributedString_(_text(f"\n{meter.label}\t", small, NSColor.secondaryLabelColor(), style))
-        attachment = NSTextAttachment.alloc().init()
-        attachment.setImage_(bar_image(meter.percent, meter.level))
-        attachment.setBounds_(((0, 1.0), (BAR_WIDTH, BAR_HEIGHT)))
-        bar = NSMutableAttributedString.alloc().initWithAttributedString_(
-            NSAttributedString.attributedStringWithAttachment_(attachment)
-        )
-        bar.addAttribute_value_range_(NSParagraphStyleAttributeName, style, (0, bar.length()))
-        out.appendAttributedString_(bar)
-        figure_colour = NSColor.secondaryLabelColor() if dim else NSColor.labelColor()
-        out.appendAttributedString_(_text(f"\t{meter.figure}", _font(12, NSFontWeightSemibold, True), figure_colour, style))
-        out.appendAttributedString_(_text(f"\t{meter.reset}", _font(12, digits=True), NSColor.secondaryLabelColor(), style))
-    if block.message:
-        out.appendAttributedString_(_text(f"\n{block.message}", small, NSColor.secondaryLabelColor(), plain))
-    return out
 
 
 def grey_title(text: str) -> NSAttributedString:
@@ -232,6 +156,7 @@ class Worker:
 def _gather(force: bool = False) -> dict:
     kc = keychain.default_keychain()
     added = switch.auto_save_active(kc)
+    switch.fill_missing_plans(kc)
     items = overview.collect(kc, AccountStore.load().accounts, force=force)
     result = {"items": items, "at": time.time()}
     if added is not None:
@@ -411,27 +336,40 @@ class Controller(NSObject):
         return child
 
     @objc.python_method
+    def view_item(self, menu, view, action=None, represented=None):
+        entry = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("", action, "")
+        entry.setView_(view)
+        if action:
+            entry.setTarget_(self)
+        entry.setEnabled_(True)
+        if represented is not None:
+            entry.setRepresentedObject_(represented)
+        menu.addItem_(entry)
+        return entry
+
+    @objc.python_method
     def rebuild(self):
+        """The Cards menu (the user's design): a header, a card per account,
+        the main actions as buttons, the auto-switch switch, then More,
+        Settings and Quit."""
         menu = self.menu
         menu.removeAllItems()
         now = _now()
         seconds_ago = None if self.updated_at is None else time.time() - self.updated_at
-        self.item(menu, grey_title(menu_model.header_text(self.settings.auto_switch, seconds_ago)))
-        if self.message:
-            self.item(menu, grey_title(self.message))
-        menu.addItem_(NSMenuItem.separatorItem())
+        self.view_item(menu, menu_views.header(menu_model.updated_text(seconds_ago), self.message))
         for block in menu_model.blocks(self.items, now):
-            self.item(menu, account_title(block), "chooseAccount:", block.uuid, state=block.active)
+            self.view_item(menu, menu_views.card(block), "chooseAccount:", block.uuid)
         if not self.items and self.updated_at is not None:
             self.item(menu, grey_title("No saved accounts yet. Use More › Add account."))
         menu.addItem_(NSMenuItem.separatorItem())
-        self.item(menu, "Switch to best", "switchBest:")
-        self.item(menu, "Rotate to next", "switchRotate:")
-        self.item(menu, "Refresh now", "refresh:")
+        buttons = [("Switch to best", "switchBest:"), ("Rotate", "switchRotate:"), ("Refresh", "refresh:")]
+        self.view_item(menu, menu_views.button_row(self, buttons))
         menu.addItem_(NSMenuItem.separatorItem())
+        title = f"Auto-switch at {self.settings.limit}%"
+        self.view_item(menu, menu_views.toggle_row(title, self.settings.auto_switch, self, "toggleAuto:"))
         self.build_more(self.submenu(menu, "More"))
         self.build_settings(self.submenu(menu, "Settings"))
-        self.item(menu, "Quit", "quit:")
+        self.item(menu, "Quit Smart-Swap", "quit:", key="q")
 
     @objc.python_method
     def build_more(self, more):
@@ -509,12 +447,13 @@ class Controller(NSObject):
         self.rebuild_when_closed()
 
     def refresh_(self, sender):
-        if sender is not None and not isinstance(sender, NSMenuItem):
+        if isinstance(sender, NSTimer):
             if self.pending:  # the timer skips a beat while other work is queued
                 return
             self.run_job(_refresh_job, self.message)
             return
-        forced = isinstance(sender, NSMenuItem)  # Refresh now, clicked
+        self.close_menu()
+        forced = sender is not None  # Refresh, clicked
         self.run_job(lambda: _refresh_job(forced), "Reading usage…")
 
     def tick_(self, timer):
@@ -529,9 +468,11 @@ class Controller(NSObject):
         self.run_job(_switch_job(lambda items: uuid, ""), "Switching…")
 
     def switchBest_(self, sender):
+        self.close_menu()
         self.run_job(_switch_job(_pick_best, "Could not read usage for any saved account."), "Switching…")
 
     def switchRotate_(self, sender):
+        self.close_menu()
         self.run_job(_switch_job(_pick_rotate, "There is no other enabled account."), "Switching…")
 
     def switchAvailable_(self, sender):
@@ -645,6 +586,11 @@ class Controller(NSObject):
         else:
             login_item.turn_on()
         self.rebuild_when_closed()
+
+    @objc.python_method
+    def close_menu(self):
+        """Buttons inside the menu do not close it by themselves."""
+        self.menu.cancelTracking()
 
     def quit_(self, sender):
         NSApplication.sharedApplication().terminate_(None)

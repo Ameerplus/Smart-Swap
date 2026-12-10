@@ -35,5 +35,5 @@ uv tool update-shell >/dev/null 2>&1 || true
 
 say ""
 say "Done. Look for the ⇄ icon in the menu bar."
-say "The account Claude Code uses is added by itself. Add more with More › Add account."
+say "The account Claude Code uses is added by itself. Add more with Accounts › Sign in with another account…"
 say "Open a new Terminal window to use the smartswap command."

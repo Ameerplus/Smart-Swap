@@ -4,7 +4,6 @@ An export file holds working logins, so it is written readable only by this
 user. Importing never touches Claude Code's live login.
 """
 
-import json
 import re
 from dataclasses import asdict
 from pathlib import Path

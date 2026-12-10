@@ -6,9 +6,22 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
+authors = [{ name = "Ameer" }]
+keywords = ["claude", "claude-code", "anthropic", "macos", "menu-bar", "accounts", "usage"]
+classifiers = [
+    "Environment :: MacOS X :: Cocoa",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Topic :: Utilities",
+]
 dependencies = [
     "pyobjc-framework-cocoa>=13.1",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Ameerplus/Smart-Swap"
+Issues = "https://github.com/Ameerplus/Smart-Swap/issues"
 
 [project.scripts]
 smartswap = "smartswap.cli:main"

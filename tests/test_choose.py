@@ -117,3 +117,20 @@ def test_auto_switches_ahead_when_the_pace_says_so():
     assert choose.auto_switch_decision([(A, usage), (B, u(10))], "uuid-a", 90, NOW, {"uuid-a": later}) is None
     resets_first = Forecast("5-hour", 84, 1.0, NOW + timedelta(minutes=3))
     assert choose.auto_switch_decision([(A, usage), (B, u(10))], "uuid-a", 90, NOW, {"uuid-a": resets_first}) is None
+
+
+def five(percent, minutes, weekly=10):
+    return Usage([Window("5-hour", percent, NOW + timedelta(minutes=minutes)), Window("Weekly", weekly, LATER)])
+
+
+def test_use_it_or_lose_it():
+    # B has less room, but its 5-hour room is gone in 20 minutes if unused.
+    choice = choose.best_choice([(A, five(5, 200)), (B, five(60, 20))], NOW)
+    assert choice.target is B and choice.reason == "use its room before it resets in ~20 min"
+    # Not when too little is left, the reset is far off, or the weekly figure is high.
+    assert choose.best_account([(A, five(5, 200)), (B, five(85, 20))], NOW) is A
+    assert choose.best_account([(A, five(5, 200)), (B, five(60, 60))], NOW) is A
+    assert choose.best_account([(A, five(5, 200)), (B, five(10, 20, weekly=90))], NOW) is A
+    assert choose.best_choice([(A, five(5, 200))], NOW).reason == "most room left"
+    # Priority still comes first.
+    assert choose.best_account([(Account(1, "uuid-a", priority=1), five(5, 200)), (B, five(60, 20))], NOW).uuid == "uuid-a"

@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
-from . import forecast
+from . import choose, forecast
 from .display_time import duration
 from .overview import AccountUsage
 from .store import display_title
@@ -111,6 +111,9 @@ class Block:
     forecast: str = ""
     forecast_short: str = ""
     urgent: bool = False
+    # Room that would go unused soon: "Use it first: 60% left, resets in ~20 min".
+    use_it: str = ""
+    use_it_short: str = ""
 
 
 def avatar_colour(number: int) -> str:
@@ -150,6 +153,11 @@ def block(item: AccountUsage, now: datetime) -> Block:
         colour=avatar_colour(account.number),
         badge=badge(item.active, account.disabled, item.in_run),
     )
+    minutes = choose.use_it_minutes(item.usage, now)
+    if minutes is not None and not item.active and not account.disabled and not item.in_run:
+        room = round(100 - item.usage.highest(now))
+        result.use_it = f"Use it first: {room}% left, resets in ~{forecast.short_minutes(minutes)}"
+        result.use_it_short = "use it first"
     if item.forecast is not None:
         result.forecast = forecast.text(item.forecast)
         result.forecast_short = forecast.short_text(item.forecast)

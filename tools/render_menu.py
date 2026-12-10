@@ -40,7 +40,7 @@ def example_items():
         AccountUsage(Account(1, "a", "you@work.example", "Work", plan="Team"), True, usage(76, 38, 12),
                      forecast=Forecast("5-hour", 76, 0.75, soon)),
         AccountUsage(Account(2, "b", "you@home.example", "you@home.example's Organization", plan="Max 5x"), False,
-                     usage(67, 9, 3, week_reset=NOW + timedelta(days=6, hours=16))),
+                     usage(41, 9, 3, five_reset=NOW + timedelta(minutes=24), week_reset=NOW + timedelta(days=6, hours=16))),
         AccountUsage(Account(3, "c", "you@client.example", "Client", plan="Team"), False,
                      usage(92, 74, 28, five_reset=short, week_reset=NOW + timedelta(days=3, hours=2))),
     ]

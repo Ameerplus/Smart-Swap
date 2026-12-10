@@ -136,17 +136,18 @@ def cmd_best(args: argparse.Namespace) -> int:
     kc = keychain.default_keychain()
     accounts = AccountStore.load().accounts
     gathered = overview.collect(kc, accounts)
-    target = choose.best_account(overview.candidates(gathered), _now())
-    if target is None:
+    choice = choose.best_choice(overview.candidates(gathered), _now())
+    if choice is None:
         print("Could not read usage for any saved account. Run `smartswap accounts` to see why.")
         return 1
+    target = choice.target
     if target.uuid == overview.active_uuid():
-        print(f"Already on the account with the most room left: {target.label}.")
+        print(f"Already on the best account: {target.label} ({choice.reason}).")
         unknown = sum(1 for item in gathered if item.usage is None)
         if unknown:
             print(f"Usage could not be read for {unknown} other account(s). Run `smartswap accounts` to see why.")
         return 0
-    _report_switch(switch.switch_to(kc, target.uuid, "most room left"))
+    _report_switch(switch.switch_to(kc, target.uuid, choice.reason))
     return 0
 
 

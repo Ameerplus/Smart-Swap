@@ -18,6 +18,11 @@ def claude_json() -> Path:
     return home() / ".claude.json"
 
 
+def claude_projects() -> Path:
+    """Where Claude Code writes each session's messages, one file per session."""
+    return home() / ".claude" / "projects"
+
+
 def data_dir() -> Path:
     return home() / "Library" / "Application Support" / DATA_DIR_NAME
 

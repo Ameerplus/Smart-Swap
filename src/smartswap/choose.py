@@ -14,22 +14,54 @@ from datetime import datetime
 
 from .forecast import Forecast, short_minutes
 from .store import Account
-from .usage import Usage, Window
+from .usage import FIVE_HOUR, Usage, Window
 
 Candidate = tuple[Account, Usage | None]
 
 
-def best_account(candidates: Sequence[Candidate], now: datetime) -> Account | None:
-    """The enabled account with the highest priority, then the most room left.
-    Accounts with unknown usage are skipped. A tie goes to the lower number."""
-    known = [
-        (-account.priority, usage.highest(now), account.number, account)
-        for account, usage in candidates
-        if usage is not None and not account.disabled
-    ]
+@dataclass
+class Decision:
+    target: Account
+    reason: str  # why, without names: "5-hour reached 91%"
+
+
+USE_IT_MINUTES = 45  # a 5-hour window resetting this soon...
+USE_IT_ROOM = 20  # ...with at least this much room left is used first
+
+
+def use_it_minutes(usage: Usage | None, now: datetime) -> float | None:
+    """Minutes until the 5-hour window resets, when that room would otherwise
+    go unused: it resets within USE_IT_MINUTES and USE_IT_ROOM% is still left."""
+    if usage is None or 100 - usage.highest(now) < USE_IT_ROOM:
+        return None
+    five = next((w for w in usage.live_windows(now) if w.label == FIVE_HOUR and w.resets_at), None)
+    if five is None:
+        return None
+    minutes = (five.resets_at - now).total_seconds() / 60
+    return minutes if minutes <= USE_IT_MINUTES else None
+
+
+def best_choice(candidates: Sequence[Candidate], now: datetime) -> Decision | None:
+    """The best enabled account, and why. Highest priority first. Within it,
+    an account whose room would soon go unused (see `use_it_minutes`) wins,
+    soonest reset first; otherwise the most room left. Unknown usage is
+    skipped. A tie goes to the lower number."""
+    known = [(a, u) for a, u in candidates if u is not None and not a.disabled]
     if not known:
         return None
-    return min(known, key=lambda item: item[:3])[3]
+    top = max(a.priority for a, _ in known)
+    tier = [(a, u) for a, u in known if a.priority == top]
+    soon = [(m, a.number, a) for a, u in tier if (m := use_it_minutes(u, now)) is not None]
+    if soon:
+        minutes, _, account = min(soon)
+        return Decision(account, f"use its room before it resets in ~{short_minutes(minutes)}")
+    account = min(tier, key=lambda pair: (pair[1].highest(now), pair[0].number))[0]
+    return Decision(account, "most room left")
+
+
+def best_account(candidates: Sequence[Candidate], now: datetime) -> Account | None:
+    choice = best_choice(candidates, now)
+    return None if choice is None else choice.target
 
 
 def next_account(accounts: Sequence[Account], active_uuid: str | None) -> Account | None:
@@ -56,12 +88,6 @@ def _under_own_limit(account: Account, usage: Usage | None, limit: float, now: d
 
 
 LEAD_MINUTES = 10  # auto-switch moves this early when the pace says so
-
-
-@dataclass
-class Decision:
-    target: Account
-    reason: str  # why, without names: "5-hour reached 91%"
 
 
 def _top_window(usage: Usage, now: datetime) -> Window | None:
@@ -95,9 +121,14 @@ def auto_switch_decision(
         if ahead is None or not ahead.runs_out_first(now, own_limit) or ahead.minutes_to(own_limit) > LEAD_MINUTES:
             return None
         reason = f"{ahead.label} would reach {own_limit:g}% in ~{short_minutes(ahead.minutes_to(own_limit))}"
-    under = [(a, u) for a, u in candidates if a.uuid != active_uuid and _under_own_limit(a, u, limit, now)]
-    target = best_account(under, now)
+    target = best_other(candidates, active_uuid, limit, now)
     return None if target is None else Decision(target, reason)
+
+
+def best_other(candidates: Sequence[Candidate], active_uuid: str | None, limit: float, now: datetime) -> Account | None:
+    """The best enabled account other than the active one, under its own limit."""
+    under = [(a, u) for a, u in candidates if a.uuid != active_uuid and _under_own_limit(a, u, limit, now)]
+    return best_account(under, now)
 
 
 def next_available(

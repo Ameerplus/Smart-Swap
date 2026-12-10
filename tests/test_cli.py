@@ -85,7 +85,7 @@ def test_next_and_best(two_saved, capsys):
     assert run(capsys, "next")[1].startswith("Switched to account 1")
     code, out, _ = run(capsys, "best")
     assert out == "Switched to account 2 (work, alice@example.com).\n"
-    assert "Already on the account with the most room left" in run(capsys, "best")[1]
+    assert "Already on the best account" in run(capsys, "best")[1]
 
 
 def test_next_with_one_account(kc, claude_home, capsys):
@@ -193,7 +193,7 @@ def test_best_says_when_other_usage_is_unknown(two_saved, capsys, monkeypatch):
 
     monkeypatch.setattr(usage, "http_get_json", answer)
     code, out, _ = run(capsys, "best")
-    assert code == 0 and "Already on the account with the most room left" in out
+    assert code == 0 and "Already on the best account" in out
     assert "could not be read for 1 other account" in out
 
 

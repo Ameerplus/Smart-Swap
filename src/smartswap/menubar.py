@@ -21,7 +21,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import objc
 from AppKit import (
@@ -53,7 +53,7 @@ from AppKit import (
 from Foundation import NSObject, NSTimer
 from PyObjCTools import AppHelper
 
-from . import alerts, choose, history, keychain, login_item, menu_model, menu_views, overview, paths, signin, sounds, switch
+from . import alerts, choose, history, keychain, limit_catcher, login_item, menu_model, menu_views, overview, paths, signin, sounds, switch
 from .cli import EXPECTED_ERRORS
 from .settings import (
     ALERT_EVENTS,
@@ -231,17 +231,47 @@ def _new_alerts(items, settings: Settings, switched) -> list[str]:
     return [a.message for a in found]
 
 
-def _switch_job(pick: Callable[[list], str | None], none_message: str, reason: str) -> Callable[[], dict]:
+# A limit line written this soon after a switch may still come from a session
+# that had not picked up the new login yet, so it does not count.
+LIMIT_GRACE_SECONDS = 60
+LIMIT_POLL_SECONDS = 3
+
+
+def _limit_job(hit: limit_catcher.Hit) -> dict:
+    """Claude Code said the active account hit a limit: move to the best other
+    account at once, and say what happened."""
+    last = next(iter(history.load()), None)
+    if last is not None and hit.at < last.at + timedelta(seconds=LIMIT_GRACE_SECONDS):
+        return {}
+    gathered = _gather()
+    items = gathered["items"]
+    active = next((item.account for item in items if item.active), None)
+    who = display_title(active) if active else "The active account"
+    settings = Settings.load()
+    target = choose.best_other(overview.candidates(items), overview.active_uuid(), settings.limit, _now())
+    if target is None:
+        message = f"{who} {hit.reason()}. Every other account is at its limit too."
+        said = [message] if "all_full" in settings.alert_events else []
+        return {"message": message, "alerts": said, **gathered}
+    done = switch.switch_to(keychain.default_keychain(), target.uuid, hit.reason(), history.LIMIT)
+    message = f"{who} {hit.reason()}. Switched to {display_title(done.target)}. Type “continue” in Claude Code."
+    said = [message] if "switched" in settings.alert_events else []
+    return {"message": message, "alerts": said, **_gather()}
+
+
+def _switch_job(pick: Callable[[list], tuple[str, str] | None], none_message: str) -> Callable[[], dict]:
+    """`pick` returns the account to move to and why, or None."""
     def job() -> dict:
         gathered = _gather()
-        uuid = pick(gathered["items"])
-        if uuid is None:
+        picked = pick(gathered["items"])
+        if picked is None:
             return {"message": none_message, **gathered}
+        uuid, reason = picked
         result = switch.switch_to(keychain.default_keychain(), uuid, reason)
         if result.already_active:
             message = f"Already using {display_title(result.target)}."
         else:
-            message = f"Switched to {display_title(result.target)}."
+            message = f"Switched to {display_title(result.target)}: {reason}."
         return {"message": message, **_gather()}
 
     return job
@@ -255,19 +285,19 @@ def _candidates(items) -> list:
     return overview.candidates(items)
 
 
-def _pick_best(items) -> str | None:
-    target = choose.best_account(_candidates(items), _now())
-    return target.uuid if target else None
+def _pick_best(items) -> tuple[str, str] | None:
+    choice = choose.best_choice(_candidates(items), _now())
+    return (choice.target.uuid, choice.reason) if choice else None
 
 
-def _pick_rotate(items) -> str | None:
+def _pick_rotate(items) -> tuple[str, str] | None:
     target = choose.next_account([i.account for i in items if not i.in_run], overview.active_uuid())
-    return target.uuid if target else None
+    return (target.uuid, "next account") if target else None
 
 
-def _pick_available(items) -> str | None:
+def _pick_available(items) -> tuple[str, str] | None:
     target = choose.next_available(_candidates(items), overview.active_uuid(), Settings.load().limit, _now())
-    return target.uuid if target else None
+    return (target.uuid, "next with room") if target else None
 
 
 def _action_job(action: Callable[[], str]) -> Callable[[], dict]:
@@ -294,6 +324,7 @@ class Controller(NSObject):
         self.rebuild_waiting = False
         self.pending = 0
         self.signing_in = False
+        self.catching = False
         self.settings = Settings.load()
         self.refresh_timer = None
         self.worker = Worker(self.deliver)
@@ -316,6 +347,36 @@ class Controller(NSObject):
         self.tick_timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
             TICK_SECONDS, self, "tick:", None, True
         )
+        threading.Thread(target=self.watch_limits, name="smartswap-limits", daemon=True).start()
+
+    @objc.python_method
+    def watch_limits(self):
+        """Off the main thread: look for limit lines in Claude Code's sessions."""
+        watcher = limit_catcher.Watcher()
+        while True:
+            if self.settings.catch_limits:
+                hits = watcher.poll(time.time())
+                if hits:
+                    AppHelper.callAfter(self.limit_hit, hits[-1])
+            time.sleep(LIMIT_POLL_SECONDS)
+
+    @objc.python_method
+    def limit_hit(self, hit):
+        if self.catching:
+            return
+        self.catching = True
+
+        def job() -> dict:
+            try:
+                return _limit_job(hit)
+            finally:
+                AppHelper.callAfter(self.caught)
+
+        self.run_job(job, "Claude Code hit a limit. Switching…")
+
+    @objc.python_method
+    def caught(self):
+        self.catching = False
 
     @objc.python_method
     def schedule_refresh(self):
@@ -508,6 +569,8 @@ class Controller(NSObject):
         auto.addItem_(NSMenuItem.separatorItem())
         for percent in sorted(set(LIMIT_CHOICES) | {s.limit}):
             self.item(auto, f"At {percent}%", "setLimit:", percent, state=s.limit == percent)
+        auto.addItem_(NSMenuItem.separatorItem())
+        self.item(auto, "When Claude Code hits a limit", "toggleCatchLimits:", state=s.catch_limits)
         self.build_alerts(self.submenu(menu, "Sound alerts"))
         menu.addItem_(NSMenuItem.separatorItem())
         self.item(menu, "Open at login", "toggleLogin:", state=login_item.is_on())
@@ -597,19 +660,19 @@ class Controller(NSObject):
         uuid = sender.representedObject()
         if any(item.active and item.account.uuid == uuid for item in self.items):
             return
-        self.run_job(_switch_job(lambda items: uuid, "", "you picked it"), "Switching…")
+        self.run_job(_switch_job(lambda items: (uuid, "you picked it"), ""), "Switching…")
 
     def switchBest_(self, sender):
         self.close_menu()
-        self.run_job(_switch_job(_pick_best, "Could not read usage for any saved account.", "most room left"), "Switching…")
+        self.run_job(_switch_job(_pick_best, "Could not read usage for any saved account."), "Switching…")
 
     def switchRotate_(self, sender):
         self.close_menu()
-        self.run_job(_switch_job(_pick_rotate, "There is no other enabled account.", "next account"), "Switching…")
+        self.run_job(_switch_job(_pick_rotate, "There is no other enabled account."), "Switching…")
 
     def switchAvailable_(self, sender):
         message = f"No other enabled account is under {self.settings.limit}%."
-        self.run_job(_switch_job(_pick_available, message, "next with room"), "Switching…")
+        self.run_job(_switch_job(_pick_available, message), "Switching…")
 
     def addCurrent_(self, sender):
         self.run_job(_action_job(_save_current), "Saving the current login…")
@@ -751,6 +814,9 @@ class Controller(NSObject):
         self.change_settings(auto_switch=not self.settings.auto_switch)
         if self.settings.auto_switch:
             self.refresh_(None)
+
+    def toggleCatchLimits_(self, sender):
+        self.change_settings(catch_limits=not self.settings.catch_limits)
 
     def setLimit_(self, sender):
         self.change_settings(limit=int(sender.representedObject()))

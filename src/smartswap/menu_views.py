@@ -150,12 +150,26 @@ def draw_symbol(name: str, x, y, size, colour) -> None:
     )
 
 
-def draw_forecast(block, x, y, width, dim=False) -> None:
-    """The run-out line: a small gauge and the text, orange, or red when close."""
-    colour = tone(menu_model.OUT if block.urgent else menu_model.LOW, 0.6 if dim else 1.0)
-    font = _font(11, NSFontWeightMedium)
-    draw_symbol("gauge.with.needle", x - 1, y + 1, 13, colour)
-    draw_text(block.forecast, x + 16, y, width - 16, font, colour)
+def draw_note(symbol, text, colour, x, y, width) -> None:
+    """A small symbol and a short line of text, in one colour."""
+    draw_symbol(symbol, x - 1, y + 1, 13, colour)
+    draw_text(text, x + 16, y, width - 16, _font(11, NSFontWeightMedium), colour)
+
+
+def forecast_colour(block, dim=False) -> NSColor:
+    """Orange, or red when the account runs out within half an hour."""
+    return tone(menu_model.OUT if block.urgent else menu_model.LOW, 0.6 if dim else 1.0)
+
+
+def notes(block, dim=False) -> list[tuple[str, str, NSColor]]:
+    """The extra lines under an account's figures: when it runs out at this
+    pace, and room that would go unused soon."""
+    out = []
+    if block.forecast:
+        out.append(("gauge.with.needle", block.forecast, forecast_colour(block, dim)))
+    if block.use_it:
+        out.append(("hourglass", block.use_it, tone(menu_model.OK, 0.6 if dim else 1.0)))
+    return out
 
 
 def _close_and_send(view) -> None:
@@ -184,8 +198,7 @@ class AccountCard(NSView):
     @staticmethod
     def height_for(block: menu_model.Block) -> float:
         height = TOP + AVATAR + 5 + METER_ROW * len(block.meters)
-        if block.forecast:
-            height += FORECAST_ROW
+        height += FORECAST_ROW * len(notes(block))
         if block.message:
             height += wrapped_height(block.message, WIDTH - PAD - TEXT_X, _font(11)) + 3
         return height + 7
@@ -246,8 +259,8 @@ class AccountCard(NSView):
             if meter.reset_short:
                 draw_text(meter.reset_short, reset_x, y + 0.5, RESET_W, reset_font, mute, NSTextAlignmentRight)
             y += METER_ROW
-        if block.forecast:
-            draw_forecast(block, TEXT_X, y + 2, right - TEXT_X, dim)
+        for symbol, text, colour in notes(block, dim):
+            draw_note(symbol, text, colour, TEXT_X, y + 2, right - TEXT_X)
             y += FORECAST_ROW
         if block.message:
             draw_wrapped(block.message, TEXT_X, y + 1, right - TEXT_X, _font(11), mute)
@@ -453,10 +466,11 @@ class CompactRow(NSView):
         suffix = "Active" if block.active else (block.badge if block.badge != "Switch" else block.subtitle.split(" · ")[-1])
         title_w = min(text_width(block.title, title_font), text_w)
         draw_text(block.title, text_x, 4, title_w, title_font, ink)
-        if block.forecast_short:
-            colour = NSColor.whiteColor() if on_accent else tone(menu_model.OUT if block.urgent else menu_model.LOW)
-            draw_text(f"  ·  {block.forecast_short}", text_x + title_w, 5, text_w - title_w,
-                      _font(11, NSFontWeightSemibold), colour)
+        short = block.forecast_short or block.use_it_short
+        if short:
+            colour = forecast_colour(block) if block.forecast_short else tone(menu_model.OK)
+            draw_text(f"  ·  {short}", text_x + title_w, 5, text_w - title_w, _font(11, NSFontWeightSemibold),
+                      NSColor.whiteColor() if on_accent else colour)
         elif suffix and suffix != block.title:
             draw_text(f"  ·  {suffix}", text_x + title_w, 5, text_w - title_w, _font(11), mute)
         draw_text(menu_model.figures_line(block), text_x, 21, text_w, _font(11, digits=True), mute)
@@ -534,7 +548,8 @@ class RingsActive(NSView):
                       NSColor.secondaryLabelColor(), NSTextAlignmentCenter)
         if block.forecast:
             text_w = text_width(block.forecast, _font(11, NSFontWeightMedium)) + 16
-            draw_forecast(block, (width - text_w) / 2, self.HEIGHT - 4, text_w)
+            draw_note("gauge.with.needle", block.forecast, forecast_colour(block), (width - text_w) / 2,
+                      self.HEIGHT - 4, text_w)
 
 
 class RingsRow(NSView):
@@ -575,8 +590,12 @@ class RingsRow(NSView):
         text_w = rings_right - rings_w - 8 - text_x
         draw_text(block.title, text_x, 4, text_w, _font(12.5, NSFontWeightSemibold), ink)
         email = block.subtitle.split(" · ")[0]
-        draw_text(email if block.meters else (block.message or email), text_x, 20, text_w, _font(11),
-                  NSColor.secondaryLabelColor())
+        if block.use_it:
+            draw_note("hourglass", block.use_it_short.capitalize(), tone(menu_model.OK, 0.6 if dim else 1.0),
+                      text_x, 20, text_w)
+        else:
+            draw_text(email if block.meters else (block.message or email), text_x, 20, text_w, _font(11),
+                      NSColor.secondaryLabelColor())
         x = rings_right - rings_w + ring_r + 1.5
         for meter in block.meters[:3]:
             _ring(x, self.HEIGHT / 2, ring_r, 3, meter.percent, meter.level, dim=dim)

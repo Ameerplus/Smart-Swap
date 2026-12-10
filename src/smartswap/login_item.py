@@ -36,7 +36,7 @@ def is_on() -> bool:
 
 
 def turn_on() -> None:
-    """Start at login from now on. Takes effect at the next login."""
+    """Open at login from now on. Takes effect at the next login."""
     path = plist_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(plistlib.dumps(agent()))

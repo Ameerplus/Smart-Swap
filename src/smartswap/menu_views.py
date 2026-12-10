@@ -238,7 +238,7 @@ class HeaderView(NSView):
 
 
 class ButtonRow(NSView):
-    """Switch to best, Rotate and Refresh as pill buttons; the first in the
+    """Best account, Next and Update as pill buttons; the first in the
     accent colour. A press shows, and a release on the same button acts."""
 
     @objc.python_method

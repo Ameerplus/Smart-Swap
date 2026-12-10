@@ -95,12 +95,12 @@ def views_for(style):
         out += [menu_views.card(b) for b in blocks]
     out.append(line())
     if style == "compact":
-        out += [text_row("Switch to best"), text_row("Rotate to next"), text_row("Refresh now")]
+        out += [text_row("Go to the best account"), text_row("Go to the next account"), text_row("Update usage now")]
     else:
-        out.append(menu_views.button_row(None, [("Switch to best", ""), ("Rotate", ""), ("Refresh", "")]))
+        out.append(menu_views.button_row(None, [("Best account", ""), ("Next", ""), ("Update", "")]))
     out.append(line())
     out.append(menu_views.toggle_row("Auto-switch at 90%", True, None, None))
-    out += [text_row("More", "›"), text_row("Settings", "›"), text_row("Quit Smart-Swap", "⌘Q")]
+    out += [text_row("Accounts", "›"), text_row("Settings", "›"), text_row("Quit Smart-Swap", "⌘Q")]
     return out
 
 

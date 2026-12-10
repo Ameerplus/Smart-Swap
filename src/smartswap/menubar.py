@@ -1,8 +1,8 @@
 """The menu bar app, drawn with AppKit through PyObjC.
 
 Layout follows the menu the user uses every day (SPEC.md, "The menu the user
-uses today"): a grey header, one menu item per account, then Switch to best,
-Rotate to next, Refresh now, More, Settings and Quit.
+layout"): a header, one item per account, then Best account, Next and
+Update, the auto-switch switch, Accounts, Settings and Quit.
 
 The main thread only draws. One worker thread does every Keychain read,
 network request and switch, one job at a time, and hands the result back to
@@ -93,12 +93,12 @@ METER_COLOURS = {
 
 
 TITLE_CHOICES = (
-    (TITLE_NONE, "None"),
-    (TITLE_SESSION, "Session (5h)"),
-    (TITLE_WEEKLY, "Weekly (7d)"),
-    (TITLE_BOTH, "Both (5h · 7d)"),
+    (TITLE_NONE, "No figures"),
+    (TITLE_SESSION, "5-hour only"),
+    (TITLE_WEEKLY, "Weekly only"),
+    (TITLE_BOTH, "5-hour and weekly"),
 )
-REFRESH_NAMES = {30: "30 seconds", 60: "60 seconds", 300: "5 minutes"}
+REFRESH_NAMES = {30: "30 seconds", 60: "1 minute", 300: "5 minutes"}
 STYLE_CHOICES = ((STYLE_CARDS, "Cards"), (STYLE_COMPACT, "Compact"), (STYLE_RINGS, "Rings"))
 ALERT_EVENT_NAMES = (
     ("level", "Usage reaches a level"),
@@ -174,7 +174,7 @@ class Worker:
             except EXPECTED_ERRORS as error:
                 result = {"message": str(error)}
             except Exception as error:  # keep the app alive; never show details that may hold a secret
-                result = {"message": f"Something went wrong ({type(error).__name__}). Try Refresh now."}
+                result = {"message": f"Something went wrong ({type(error).__name__}). Click Update to try again."}
             AppHelper.callAfter(self._deliver, result)
 
 
@@ -421,48 +421,50 @@ class Controller(NSObject):
             for block in blocks:
                 self.view_item(menu, menu_views.card(block), "chooseAccount:", block.uuid)
         if not self.items and self.updated_at is not None:
-            self.item(menu, grey_title("No saved accounts yet. Use More › Add account."))
+            self.item(menu, grey_title("No saved accounts yet. Use Accounts › Sign in with another account…"))
         menu.addItem_(NSMenuItem.separatorItem())
         if style == STYLE_COMPACT:
             for title, action, symbol in (
-                ("Switch to best", "switchBest:", "star"),
-                ("Rotate to next", "switchRotate:", "arrow.left.arrow.right"),
-                ("Refresh now", "refresh:", "arrow.clockwise"),
+                ("Go to the best account", "switchBest:", "star"),
+                ("Go to the next account", "switchRotate:", "arrow.left.arrow.right"),
+                ("Update usage now", "refresh:", "arrow.clockwise"),
             ):
                 entry = self.item(menu, title, action)
                 image = NSImage.imageWithSystemSymbolName_accessibilityDescription_(symbol, None)
                 if image is not None:
                     entry.setImage_(image)
         else:
-            buttons = [("Switch to best", "switchBest:"), ("Rotate", "switchRotate:"), ("Refresh", "refresh:")]
+            buttons = [("Best account", "switchBest:"), ("Next", "switchRotate:"), ("Update", "refresh:")]
             self.view_item(menu, menu_views.button_row(self, buttons))
         menu.addItem_(NSMenuItem.separatorItem())
         title = f"Auto-switch at {self.settings.limit}%"
         self.view_item(menu, menu_views.toggle_row(title, self.settings.auto_switch, self, "toggleAuto:"))
-        self.build_more(self.submenu(menu, "More"))
+        self.build_more(self.submenu(menu, "Accounts"))
         self.build_settings(self.submenu(menu, "Settings"))
         self.item(menu, "Quit Smart-Swap", "quit:", key="q")
 
     @objc.python_method
     def build_more(self, more):
+        """Accounts ›: move, add, skip, forget, and recent switches."""
         accounts = [item.account for item in self.items] or AccountStore.load().accounts
-        self.item(more, "Next available", "switchAvailable:")
+        self.item(more, "Next account with room", "switchAvailable:")
         more.addItem_(NSMenuItem.separatorItem())
-        add = self.submenu(more, "Add account")
-        self.item(add, "Sign in to another account…", "signIn:")
-        self.item(add, "From current login", "addCurrent:")
-        self.item(add, "From setup-token…", "addToken:")
-        toggle = self.submenu(more, "Disable / enable account")
-        remove = self.submenu(more, "Remove account")
+        self.item(more, "Sign in with another account…", "signIn:")
+        self.item(more, "Use Claude Code's current account", "addCurrent:")
+        self.item(more, "Paste a setup token…", "addToken:")
+        more.addItem_(NSMenuItem.separatorItem())
+        skip = self.submenu(more, "Skip when switching")
+        forget = self.submenu(more, "Forget an account")
         for account in accounts:
             label = f"{account.number}  {account.email or account.name}"
-            self.item(toggle, label + ("  (disabled)" if account.disabled else ""), "toggleAccount:", account.uuid)
-            self.item(remove, label, "removeAccount:", account.uuid)
+            self.item(skip, label, "toggleAccount:", account.uuid, state=account.disabled)
+            self.item(forget, label + "…", "removeAccount:", account.uuid)
         if not accounts:
-            self.item(toggle, "No saved accounts")
-            self.item(remove, "No saved accounts")
-        self.item(more, "Refresh current credentials", "addCurrent:")
-        past = self.submenu(more, "Switch history")
+            self.item(skip, "No saved accounts")
+            self.item(forget, "No saved accounts")
+        more.addItem_(NSMenuItem.separatorItem())
+        self.item(more, "Save the current login again", "addCurrent:")
+        past = self.submenu(more, "Recent switches")
         entries = history.load()
         for entry in entries[:20]:
             self.item(past, entry.text())
@@ -475,22 +477,25 @@ class Controller(NSObject):
         style = self.submenu(menu, "Menu style")
         for value, label in STYLE_CHOICES:
             self.item(style, label, "setMenuStyle:", value, state=s.menu_style == value)
-        menu.addItem_(NSMenuItem.separatorItem())
-        self.item(menu, "Show account name in menu bar", "toggleShowName:", state=s.show_name)
-        title = self.submenu(menu, "Title percentage")
+        bar = self.submenu(menu, "Menu bar shows")
+        self.item(bar, "Account name", "toggleShowName:", state=s.show_name)
+        bar.addItem_(NSMenuItem.separatorItem())
         for mode, label in TITLE_CHOICES:
-            self.item(title, label, "setTitleMode:", mode, state=s.title_mode == mode)
-        self.item(menu, "Show model limits in title", "toggleShowModels:", state=s.show_models)
-        interval = self.submenu(menu, "Refresh interval")
+            self.item(bar, label, "setTitleMode:", mode, state=s.title_mode == mode)
+        bar.addItem_(NSMenuItem.separatorItem())
+        self.item(bar, "Model figures", "toggleShowModels:", state=s.show_models)
+        every = self.submenu(menu, "Read usage every")
         for seconds in REFRESH_CHOICES:
-            self.item(interval, REFRESH_NAMES[seconds], "setRefresh:", seconds, state=s.refresh_seconds == seconds)
-        self.item(menu, "Auto-switch accounts", "toggleAuto:", state=s.auto_switch)
-        threshold = self.submenu(menu, "Auto-switch threshold")
+            self.item(every, REFRESH_NAMES[seconds], "setRefresh:", seconds, state=s.refresh_seconds == seconds)
+        menu.addItem_(NSMenuItem.separatorItem())
+        auto = self.submenu(menu, "Auto-switch")
+        self.item(auto, "On", "toggleAuto:", state=s.auto_switch)
+        auto.addItem_(NSMenuItem.separatorItem())
         for percent in sorted(set(LIMIT_CHOICES) | {s.limit}):
-            self.item(threshold, f"{percent}%", "setLimit:", percent, state=s.limit == percent)
+            self.item(auto, f"At {percent}%", "setLimit:", percent, state=s.limit == percent)
         self.build_alerts(self.submenu(menu, "Sound alerts"))
         menu.addItem_(NSMenuItem.separatorItem())
-        self.item(menu, "Start at login", "toggleLogin:", state=login_item.is_on())
+        self.item(menu, "Open at login", "toggleLogin:", state=login_item.is_on())
 
     @objc.python_method
     def build_alerts(self, menu):
@@ -658,9 +663,9 @@ class Controller(NSObject):
         label = account.label if account else "this account"
         NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
         alert = NSAlert.alloc().init()
-        alert.setMessageText_(f"Remove account {label} from Smart-Swap?")
-        alert.setInformativeText_("Its saved login is deleted from Smart-Swap. Claude Code's own login is not changed.")
-        alert.addButtonWithTitle_("Remove")
+        alert.setMessageText_(f"Forget account {label}?")
+        alert.setInformativeText_("Smart-Swap deletes everything it kept for this account. Claude Code's own login is not changed.")
+        alert.addButtonWithTitle_("Forget")
         alert.addButtonWithTitle_("Cancel")
         if alert.runModal() != NSAlertFirstButtonReturn:
             return

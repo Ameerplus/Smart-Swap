@@ -1,4 +1,4 @@
-"""A short record of switches, for the menu's "Switch history".
+"""A short record of switches, for the menu's "Recent switches".
 
 Each entry holds account numbers and a time, never an email or a login.
 Only the newest entries are kept.

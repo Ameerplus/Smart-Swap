@@ -15,7 +15,7 @@ Everything in the menu bar app, and more, is also in the `smartswap` command. Ac
 
 | Command | Does |
 |---|---|
-| `smartswap login [--email ADDRESS] [--sso] [--name NAME]` | Sign in to another account in the browser and save it. The active account stays as it is. Signing in again to a saved account updates it. |
+| `smartswap login [--email ADDRESS] [--sso] [--name NAME]` | Sign in with another account in the browser and save it. The active account stays as it is. Signing in again to a saved account updates it. |
 | `smartswap save [name]` | Save the account Claude Code is signed in to (or update its saved copy). |
 | `smartswap add-token [--email ADDRESS] [--name NAME]` | Add an account from a token made with `claude setup-token`. The token is asked for and stays hidden, or read from stdin when piped in. It is never a command argument, so it stays out of your shell history. |
 | `smartswap name <number> <name>` | Give an account a short name. |

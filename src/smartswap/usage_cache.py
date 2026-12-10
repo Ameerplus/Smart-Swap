@@ -64,7 +64,7 @@ def _put(uuid: str, entry: Entry) -> None:
 
 
 def due(entry: Entry, active: bool, refresh_seconds: int, now: float, force: bool = False) -> bool:
-    """Whether a new read should be made now. `force` (Refresh now) skips the
+    """Whether a new read should be made now. `force` (Update, clicked) skips the
     pacing, but never a wait Anthropic asked for."""
     if now < entry.wait_until:
         return False

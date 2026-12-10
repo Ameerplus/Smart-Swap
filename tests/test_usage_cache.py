@@ -74,7 +74,7 @@ def test_a_refusal_keeps_the_last_figures_and_waits_longer_each_time(two, clock)
     assert usage_cache.get(uuid).wait_until == clock["t"] + 120
     reads_of_active = endpoint.reads.count("a")
     clock["t"] += 60
-    overview.collect(two, accounts, endpoint, force=True)  # Refresh now still waits for this one
+    overview.collect(two, accounts, endpoint, force=True)  # Update, clicked, still waits for this one
     assert endpoint.reads.count("a") == reads_of_active
     clock["t"] += 61
     overview.collect(two, accounts, endpoint)

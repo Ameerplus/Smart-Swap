@@ -51,19 +51,11 @@ The approved mock-up is `design/menu-design.html`, and the app icon is `design/A
 
 - **Title:** a thin-line ⇄ symbol drawn as an image, then the active account's figures, for example `18% · 22% · Fable 25%`. All three figures stay.
 - **Icon colour:** the highest of the active account's live figures (5-hour, weekly, every per-model one) decides it. Under 70%: plain template image, so macOS colours it like other menu bar icons. 70–89%: orange. 90% or more: red. A figure whose reset time has passed does not count.
-- **Menu:** one block per account: bold heading (number, name, email, "Active" on the current one), then one line per usage window. Each line has a label (5-hour, Weekly, model name), a rounded bar coloured green under 70%, orange at 70–89% and red at 90% or more, the percentage, and "resets in 2h 43m". Click a block to switch to that account.
-- Below the accounts: Switch to best, Next account, Refresh. Then Auto-switch (with a tick when on), Settings, Quit.
-
-### Menu layout (2026-12-09)
-
-The menu's parts, in order:
-
-- **Header line** (grey, not clickable): `Auto-switch off · usage read 1m ago`.
-- **One menu item per account**, so the whole block highlights together on hover and one click switches. No separators between accounts and no organisation name. Line 1: number and email in bold, then `Active` in blue on the current account. Then one line per window: label, bar, figure in bold, `resets in 11m`. The active account also has a tick in the left margin.
-- Separator, then **Switch to best**, **Rotate to next**, **Refresh now**.
-- Separator, then **More ›**, **Settings ›**, **Quit**.
-- **More ›**: Next available; separator; Add account › (Sign in to another account…, From current login, From setup-token…); Disable / enable account › (one item per account); Remove account › (one item per account); Refresh current credentials; Switch history › (grey lines such as `3 → 1   2026-12-09 14:26`, newest first).
-- **Settings ›**: Show account name in menu bar (tick); Title percentage › (None, Session (5h), Weekly (7d), Both (5h · 7d)); Show model limits in title (tick); Refresh interval › (30 seconds, 60 seconds, 5 minutes); Auto-switch accounts (tick); Auto-switch threshold › (80%, 90%, 95%, 98%); separator; Start at login (tick).
+- **Menu style:** Cards (default), Compact or Rings, chosen in Settings. All show the same information.
+- **Cards:** a header ("Claude accounts", when usage was read, any status message), then one card per account: a coloured initial, the name (short name, organisation, or "Personal"), email and plan, an **Active** badge or **Switch**, and one line per usage window: label, a rounded bar (green under 70%, orange 70–89%, red 90% or more), the percentage and the time until it resets (said once when windows share it). Click a card to switch.
+- Below the accounts: **Best account**, **Next** and **Update** as buttons; the auto-switch switch ("Auto-switch at 90%"); **Accounts ›**, **Settings ›**, **Quit Smart-Swap**.
+- **Accounts ›:** Next account with room; Sign in with another account…; Use Claude Code's current account; Paste a setup token…; Skip when switching › (one item per account); Forget an account › (asks first); Save the current login again; Recent switches › (lines such as `3 → 1   2026-12-09 14:26`, newest first).
+- **Settings ›:** Menu style › (Cards, Compact, Rings); Menu bar shows › (Account name; No figures, 5-hour only, Weekly only, 5-hour and weekly; Model figures); Read usage every › (30 seconds, 1 minute, 5 minutes); Auto-switch › (On; At 80%, 90%, 95%, 98%); Sound alerts ›; Open at login.
 
 ## Observed facts about Claude Code (version 2.1.332, this Mac, 2026-12-09)
 
@@ -120,7 +112,7 @@ What this means:
 
 How it was found: the installed binary names its Keychain item `Claude Code` + `-credentials` + a suffix. With `CLAUDE_CONFIG_DIR` set, the suffix is `-` and the first 8 hex digits of the SHA-256 of the folder path (NFC). It then writes `oauthAccount` to `<folder>/.claude.json`. `claude auth login` takes `--email` and `--sso`.
 
-How it was confirmed: the author chose Sign in to another account in the menu and signed in as an account that was already saved. Before and after, a one-way fingerprint of the live Keychain value was identical, and `~/.claude.json` still named the active account. The saved copy of the signed-in account was replaced. Anthropic's profile endpoint (`account.email`) said the new login belonged to that account, and usage read with it. The temporary folder and Keychain item were gone afterwards.
+How it was confirmed: the author chose the menu's sign-in item and signed in as an account that was already saved. Before and after, a one-way fingerprint of the live Keychain value was identical, and `~/.claude.json` still named the active account. The saved copy of the signed-in account was replaced. Anthropic's profile endpoint (`account.email`) said the new login belonged to that account, and usage read with it. The temporary folder and Keychain item were gone afterwards.
 
 ### Setup-token accounts (measured 2026-12-09, Claude Code 2.1.332)
 

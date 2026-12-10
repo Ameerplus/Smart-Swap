@@ -130,7 +130,7 @@ def fetch_usage(oauth: dict[str, Any]) -> Usage:
     if isinstance(scopes, list) and "user:profile" not in scopes:
         raise UsageError("Usage cannot be read for a setup-token account.")
     if token_expired(oauth):
-        raise UsageError("Login expired. It is renewed on its own; try Refresh now in a minute.")
+        raise UsageError("Login expired. It is renewed on its own; click Update in a minute.")
     headers = {
         "Authorization": f"Bearer {token}",
         "anthropic-beta": BETA_HEADER,
@@ -144,7 +144,7 @@ def fetch_usage(oauth: dict[str, Any]) -> Usage:
     except json.JSONDecodeError:
         raise UsageError("Anthropic sent usage in a format Smart-Swap does not know.") from None
     if status == 401:
-        raise UsageError("Login no longer accepted. Try Refresh now in a minute; if it stays, sign in to this account again.")
+        raise UsageError("Login no longer accepted. Click Update in a minute; if it stays, sign in to this account again.")
     if status == 429:
         raise RateLimited("Anthropic asked Smart-Swap to read usage less often.")
     if status != 200 or not isinstance(data, dict):

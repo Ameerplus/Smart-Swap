@@ -159,7 +159,7 @@ def cmd_name(args: argparse.Namespace) -> int:
 def cmd_forget(args: argparse.Namespace) -> int:
     account = AccountStore.load().find(args.account)
     question = (
-        f"Remove account {account.label} from Smart-Swap? "
+        f"Forget account {account.label}? Smart-Swap deletes everything it kept for it. "
         "Claude Code's own login is not changed. [y/N] "
     )
     if not args.yes and not _ask(question):

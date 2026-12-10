@@ -309,3 +309,9 @@ def test_session_counts():
     assert b[1].sessions == {"working": 1, "waiting": 0, "idle": 0}
     assert mm.blocks(items, now, 90, [])[1].sessions == {}
     assert mm.waiting_alert(running[2]) == "api is waiting for you: Needs your approval."
+
+
+def test_reset_times_read_as_whole_minutes():
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+    early = datetime(2026, 12, 11, 23, 59, 59, tzinfo=timezone.utc)
+    assert mm._when(early, now, exact=True) == mm._when(datetime(2026, 12, 12, 0, 0, tzinfo=timezone.utc), now, exact=True)

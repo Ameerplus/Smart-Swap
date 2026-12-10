@@ -538,7 +538,9 @@ def _when(at: datetime, now: datetime, exact: bool = False) -> str:
     """For example `Fri 10am`, or `today 3pm`, in local time. A guess
     (not `exact`) is rounded to the hour."""
     local, today = at.astimezone(), now.astimezone().date()
-    if not exact:
+    if exact:  # reset times come a second early, for example 2:59:59
+        local = (local + timedelta(seconds=30)).replace(second=0, microsecond=0)
+    else:
         local = (local + timedelta(minutes=30)).replace(minute=0, second=0, microsecond=0)
     hour = local.strftime("%-I%p").lower() if local.minute == 0 else local.strftime("%-I:%M%p").lower()
     day = "today" if local.date() == today else local.strftime("%a")

@@ -473,7 +473,7 @@ class CompactRow(NSView):
 
 class RingsActive(NSView):
     """Rings style: the active account large, a ring per window. Rings and
-    figures fill in as the menu opens; it glows red from GLOW_FROM%."""
+    figures fill in as the menu opens; it glows from GLOW_FROM%."""
 
     HEIGHT = 116.0
 
@@ -652,11 +652,12 @@ def _spinner(cx, cy, radius=5.0) -> None:
 
 
 def _glow(shape, percent) -> bool:
-    """Breathe a red outline around `shape` from GLOW_FROM%. Returns whether it glows."""
+    """Breathe an outline around `shape` from GLOW_FROM%, in the same colour
+    as the ring: orange, then red from 90%. Returns whether it glows."""
     if (percent or 0) < GLOW_FROM:
         return False
     strength = 0.5 - 0.5 * math.cos(2 * math.pi * Motion.phase / 1.6)
-    tone(menu_model.OUT, 0.25 + 0.5 * strength).setStroke()
+    tone(menu_model.level(percent), 0.25 + 0.5 * strength).setStroke()
     shape.setLineWidth_(1.5 + strength)
     shape.stroke()
     return True
@@ -672,7 +673,7 @@ def _switch_in_place(view) -> None:
 
 
 RING = 72.0  # the top card's ring
-GLOW_FROM = 85  # the top card glows red from this figure
+GLOW_FROM = 85  # the top card glows from this figure: orange, red from 90%
 
 
 def _meters(block, y, left, right, dim=False) -> float:
@@ -724,7 +725,7 @@ def _trend(points, x, y, width, height, level) -> None:
 class HeroCard(NSView):
     """Cards style: the active account. A large ring with the highest
     figure, one plain sentence, a second line, the last 5 hours as a thin
-    line, then every window as a bar. Glows red when close to the limit."""
+    line, then every window as a bar. Glows when close to the limit."""
 
     @objc.python_method
     def setup(self, block: menu_model.Block):

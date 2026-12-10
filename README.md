@@ -124,7 +124,7 @@ Optional: turn on **Auto-switch** in the menu, and **Sound alerts** in **Setting
 | Part | What it does |
 |---|---|
 | **Claude accounts** · Updated … | When usage was last read. Status messages appear here, for example "Switched to account 2". |
-| **The active account** | A large ring with its highest figure, one plain sentence (*Plenty of room*, *Getting low*, *Almost out*, or *At this pace, out in ~32 min*), when it resets, a thin line of the last 5 hours, and a bar per usage window. It glows red from 85%. Bars, rings and numbers fill in as the menu opens. |
+| **The active account** | A large ring with its highest figure, one plain sentence (*Plenty of room*, *Getting low*, *Almost out*, or *At this pace, out in ~32 min*), when it resets, a thin line of the last 5 hours, and a bar per usage window. From 85% its outline glows, orange, then red from 90%. Bars, rings and numbers fill in as the menu opens. |
 | **Other accounts** | One row each: name, one plain sentence (*Lots of room · 92% left*, *Use it first · resets in 24m*, *At its limit · frees up in 41m*) and a small ring. Click a row to switch: it shows a spinner, the arrows in the menu bar icon turn, and the menu closes when Claude Code has moved. |
 | **Frees up timeline** | Shown when an account is at its limit: when each one can be used again, on a track of the next 5 hours. |
 | **Switch to best** | Switch to the enabled account with the highest priority; within it, an account whose room would soon go unused, then the one with the most room left. |

@@ -1,52 +1,36 @@
-# Smart-Swap
-
-**Use several Claude accounts with Claude Code on one Mac.** Smart-Swap lives in your menu bar, shows how much of each account's usage is left, switches accounts in one click, and can switch on its own before an account runs out.
-
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-cards-dark.png">
-    <img src="docs/images/menu-cards-light.png" width="330" alt="The Smart-Swap menu: three accounts as cards with usage bars, an Active badge, buttons to switch, and an auto-switch switch">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
+    <img src="docs/images/banner-light.png" width="600" alt="Smart-Swap. Every Claude account. One menu bar.">
   </picture>
 </p>
 
-- **See every account at a glance:** the 5-hour, weekly and per-model usage of each account, coloured green, orange and red, with the time until each resets.
-- **Switch in one click.** Open Claude Code windows pick up the new account by themselves.
-- **Auto-switch** moves to another account before the one you're using hits its limit.
-- **Sound alerts** when usage reaches your levels, when an account is free again, and more.
-- **Run one terminal as a different account** while everything else stays as it is.
-- **Your logins stay in the macOS Keychain.** Smart-Swap never prints them, and sends them only to Anthropic.
+<p align="center">
+  <img src="https://img.shields.io/badge/macOS-13%2B-111?logo=apple&logoColor=white" alt="macOS 13 or newer">
+  <img src="https://img.shields.io/badge/for-Claude%20Code-d97757" alt="For Claude Code">
+  <img src="https://img.shields.io/badge/license-MIT-2f81f7" alt="MIT licence">
+  <img src="https://img.shields.io/badge/price-free-2fb35a" alt="Free">
+</p>
 
----
+<p align="center">
+  <a href="#install-in-one-line"><b>Install</b></a> ·
+  <a href="#what-you-get"><b>Features</b></a> ·
+  <a href="#three-looks"><b>Looks</b></a> ·
+  <a href="docs/commands.md"><b>Commands</b></a> ·
+  <a href="#how-it-works"><b>How it works</b></a>
+</p>
 
-## Contents
+<p align="center">
+  <img src="docs/images/demo.gif" width="540" alt="An account is almost out at 92%. One click on another account in the Smart-Swap menu, and Claude Code switches to it.">
+</p>
 
-- [Install](#install)
-- [First setup](#first-setup)
-- [The menu bar app](#the-menu-bar-app)
-  - [Menu styles](#menu-styles)
-  - [Settings](#settings)
-  - [Sound alerts](#sound-alerts)
-- [Terminal commands](#terminal-commands)
-- [How it works](#how-it-works)
-- [Where Smart-Swap keeps things](#where-smart-swap-keeps-things)
-- [Update and uninstall](#update-and-uninstall)
-- [Known limits](#known-limits)
-- [Troubleshooting](#troubleshooting)
-- [Development](#development)
-
----
-
-## Install
-
-You need **macOS 13 or newer** and **[Claude Code](https://docs.claude.com/en/docs/claude-code)** installed and signed in once.
-
-Paste this into Terminal:
+## Install in one line
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Ameerplus/Smart-Swap/main/install.sh | sh
 ```
 
-That's all. It installs [uv](https://docs.astral.sh/uv/) if you don't have it, installs Smart-Swap, and starts the menu bar app. The app also starts by itself every time you log in, and **Smart-Swap** appears in your Applications folder.
+That's all. It installs [uv](https://docs.astral.sh/uv/) if needed, installs Smart-Swap, and puts the ⇄ icon in your menu bar. It starts by itself at every login. You need **macOS 13 or newer** and **[Claude Code](https://docs.claude.com/en/docs/claude-code)**, signed in once.
 
 <details>
 <summary>Install by hand instead</summary>
@@ -68,6 +52,30 @@ smartswap menubar start
 
 If your shell can't find `smartswap`, run `uv tool update-shell` and open a new Terminal window.
 </details>
+
+## What you get
+
+<table>
+<tr>
+<td width="33%" valign="top"><b>Every account at a glance</b><br>5-hour, weekly and per-model usage for each account, in green, orange and red, with the time until each resets.</td>
+<td width="33%" valign="top"><b>Switch in one click</b><br>Click an account and Claude Code moves to it. Open windows pick it up by themselves, with no restart.</td>
+<td width="33%" valign="top"><b>Never hit a limit mid-task</b><br>Auto-switch moves to another account before the one you're using runs out.</td>
+</tr>
+<tr>
+<td valign="top"><b>Sound alerts</b><br>A chime, a Mac sound or a spoken alert when usage reaches your levels or an account is free again.</td>
+<td valign="top"><b>One terminal, another account</b><br>Run Claude Code as a different account in one terminal while everything else stays as it is.</td>
+<td valign="top"><b>Logins stay private</b><br>Kept in the macOS Keychain, never printed, and sent only to Anthropic.</td>
+</tr>
+</table>
+
+## Three looks
+
+Pick one in **Settings › Menu style**. Each follows light and dark mode and your accent colour.
+
+| Cards (default) | Compact | Rings |
+|---|---|---|
+| <img src="docs/images/menu-cards-dark.png" width="260" alt="Cards style"> | <img src="docs/images/menu-compact-dark.png" width="260" alt="Compact style"> | <img src="docs/images/menu-rings-dark.png" width="260" alt="Rings style"> |
+| A card per account with a bar per window. | One slim row per account, like the Wi-Fi menu. | Rings for the active account, small rings for the others. |
 
 ## First setup
 
@@ -99,15 +107,6 @@ Optional: turn on **Auto-switch** in the menu, and **Sound alerts** in **Setting
 | **Settings ›** | See [Settings](#settings). |
 | **Quit Smart-Swap** | ⌘Q. |
 
-### Menu styles
-
-Choose in **Settings › Menu style**. All three show the same information.
-
-| Cards (default) | Compact | Rings |
-|---|---|---|
-| <img src="docs/images/menu-cards-dark.png" width="260" alt="Cards style"> | <img src="docs/images/menu-compact-dark.png" width="260" alt="Compact style"> | <img src="docs/images/menu-rings-dark.png" width="260" alt="Rings style"> |
-| A card per account with a bar per window. | One slim row per account, like the Wi-Fi menu. | Rings for the active account, small rings for the others. |
-
 ### Settings
 
 | Setting | Choices | Default |
@@ -138,99 +137,22 @@ Turn them on in **Settings › Sound alerts › Sound alerts on**. They are off 
 | **Quiet hours** | Off · 22:00–08:00 · 23:00–07:00 · 00:00–07:00 |
 | **Play a test alert** | Plays the chosen sound now. |
 
-Smart-Swap's chimes are made by the app itself from plain tones, so they're original. From the terminal: `smartswap alerts` (see below).
+Smart-Swap's chimes are made by the app itself from plain tones, so they're original. From the terminal: `smartswap alerts`.
 
----
+## In the terminal
 
-## Terminal commands
+Everything in the menu, and more, is also in the `smartswap` command:
 
-Everything in the menu, and more, is also in the `smartswap` command. Accounts can be given by **number** or by **short name**. Run `smartswap <command> --help` for details.
+```sh
+smartswap accounts        # every account with its usage
+smartswap use 2           # switch to account 2
+smartswap best            # switch to the account with the most room left
+smartswap watch           # a live view of every account
+smartswap run 3           # run Claude Code as account 3 in this terminal only
+smartswap alerts on       # turn sound alerts on
+```
 
-### See accounts and usage
-
-| Command | Does |
-|---|---|
-| `smartswap` | Show the active account and its usage. |
-| `smartswap accounts` | List every saved account with its usage. |
-| `smartswap watch` | A live view of every account in the terminal, refreshed on the refresh interval. Ctrl-C to quit. |
-| `smartswap --json` / `smartswap accounts --json` | The active account / every account as JSON, for scripts. Never includes logins. |
-
-### Add and manage accounts
-
-| Command | Does |
-|---|---|
-| `smartswap login [--email ADDRESS] [--sso] [--name NAME]` | Sign in to another account in the browser and save it. The active account stays as it is. Signing in again to a saved account updates it. |
-| `smartswap save [name]` | Save the account Claude Code is signed in to (or update its saved copy). |
-| `smartswap add-token [--email ADDRESS] [--name NAME]` | Add an account from a token made with `claude setup-token`. The token is asked for and stays hidden, or read from stdin when piped in. It is never a command argument, so it stays out of your shell history. |
-| `smartswap name <number> <name>` | Give an account a short name. |
-| `smartswap forget <account> [--yes]` | Remove a saved account and everything Smart-Swap kept for it: its saved login, terminal folder, Claude Desktop profile and folder links. Asks first unless `--yes`. Claude Code's own login is not changed. |
-| `smartswap disable <account>` / `smartswap enable <account>` | Skip an account when switching, or use it again. |
-| `smartswap swap <account> <account>` | Exchange two accounts' numbers. |
-| `smartswap move <account> <number>` | Give an account a number. If another account has it, the two swap. |
-
-### Switch
-
-| Command | Does |
-|---|---|
-| `smartswap use <account>` | Switch Claude Code to that account. |
-| `smartswap next` | Switch to the next enabled account. |
-| `smartswap best` | Switch to the enabled account with the highest priority, then the most room left. |
-| `smartswap available` | Switch to the next enabled account that is under its limit. |
-
-### Auto-switch, limits and priorities
-
-| Command | Does |
-|---|---|
-| `smartswap auto [on \| off \| status]` | Turn auto-switch on or off, or show it. |
-| `smartswap limit` | Show the global limit and any per-account limits. |
-| `smartswap limit <percent>` | Set the global limit (default 90). |
-| `smartswap limit <account> <percent>` / `--unset` | Give one account its own limit, or remove it. |
-| `smartswap priority [<account> <number>]` | Show priorities, or set one. Higher goes first. Default 0; negative numbers are fine. |
-
-### Sound alerts
-
-| Command | Does |
-|---|---|
-| `smartswap alerts` | Show the alert settings. |
-| `smartswap alerts on` / `smartswap alerts off` | Turn alerts on or off. |
-| `smartswap alerts test` | Play the chosen sound now. |
-| `smartswap alerts sounds` | List the sounds you can choose. |
-| `smartswap alerts sound <name or file>` | Choose a sound, `Speak`, or a path to your own file. |
-| `smartswap alerts levels <n> [<n> …]` | The usage levels that sound, for example `70 90`. |
-| `smartswap alerts volume <0–100>` | The volume. |
-| `smartswap alerts scope active \| all` | The active account only, or all accounts. |
-| `smartswap alerts quiet <22:00-08:00 \| off>` | Quiet hours. |
-| `smartswap alerts when <events>` | Which events sound, comma-separated: `level`, `switched`, `available`, `login`, `all_full`. |
-
-### Run as another account in one terminal
-
-| Command | Does |
-|---|---|
-| `smartswap run <account> [-- claude arguments]` | Run Claude Code as that account in this terminal only. Everything else stays on the active account. Example: `smartswap run 2 -- --resume`. |
-| `smartswap run [-- claude arguments]` | The same, with the account linked to this folder (see `map`). |
-| `smartswap rc <account> [session name]` | Start a Remote Control session as that account. |
-| `smartswap map [<account> [folder]]` | Link a folder (default: this one) and everything inside it to an account, or list links. |
-| `smartswap unmap [folder]` | Remove a folder's link. |
-
-Your Claude Code settings, skills, plugins and history are shared with these terminals. Running the active account just starts plain `claude`.
-
-### Claude Desktop, usage of this Mac, moving to another Mac
-
-| Command | Does |
-|---|---|
-| `smartswap desktop [<account>]` | Open a Claude Desktop window of its own for that account (sign in to it there once), or list them. |
-| `smartswap tokens [--hours N]` | Tokens sent and received per prompt on this Mac, from Claude Code's own records. Default: the last 24 hours. |
-| `smartswap export <file> [--account ACCOUNT]` | Save accounts, with their logins, to a file only you can read. Keep it private and delete it when done. |
-| `smartswap import <file> [--force]` | Add accounts from an export file. `--force` replaces accounts that are already saved. |
-
-### The app, settings and clean-up
-
-| Command | Does |
-|---|---|
-| `smartswap menubar start` | Start the menu bar app now and at every login, and add Smart-Swap to Applications. Also restarts it after an update. |
-| `smartswap menubar stop` / `smartswap menubar status` | Stop it (and stop starting it at login), or say whether it runs. |
-| `smartswap config [set <name> <value>]` | Show the settings, or change one. |
-| `smartswap purge [--yes]` | Remove all Smart-Swap data from this Mac. Asks first. Claude Code stays signed in to the account it uses. |
+**[See every command →](docs/commands.md)**
 
 ---
 

@@ -437,7 +437,10 @@ class CompactRow(NSView):
         title_w = min(text_width(block.title, title_font), text_w)
         draw_text(block.title, text_x, 4, title_w, title_font, ink)
         short = block.forecast_short or block.use_it_short
-        if short:
+        counts = " · ".join(text for _, text in menu_model.session_parts(block.sessions))
+        if counts and not short:
+            draw_text(f"  ·  {counts}", text_x + title_w, 5, text_w - title_w, _font(11), mute)
+        elif short:
             colour = forecast_colour(block) if block.forecast_short else tone(menu_model.OK)
             draw_text(f"  ·  {short}", text_x + title_w, 5, text_w - title_w, _font(11, NSFontWeightSemibold),
                       NSColor.whiteColor() if on_accent else colour)
@@ -479,7 +482,7 @@ class RingsActive(NSView):
 
     @staticmethod
     def height_for(block: menu_model.Block) -> float:
-        return RingsActive.HEIGHT + (FORECAST_ROW + 2 if block.forecast else 0)
+        return RingsActive.HEIGHT + (FORECAST_ROW + 2 if block.forecast else 0) + (CHIP_ROW if block.sessions else 0)
 
     @objc.python_method
     def setup(self, block: menu_model.Block):
@@ -515,6 +518,9 @@ class RingsActive(NSView):
         meters = block.meters[:3]
         column = (width - 2 * PAD) / len(meters)
         radius, top = 18.0, TOP + AVATAR + 10
+        if block.sessions:
+            _chips(block.sessions, TEXT_X, top - 3, right)
+            top += CHIP_ROW
         grow = eased()
         for index, meter in enumerate(meters):
             cx = PAD + column * index + column / 2
@@ -530,7 +536,7 @@ class RingsActive(NSView):
         if block.forecast:
             text_w = text_width(block.forecast, _font(11, NSFontWeightMedium)) + 16
             draw_note("gauge.with.needle", block.forecast, forecast_colour(block), (width - text_w) / 2,
-                      self.HEIGHT - 4, text_w)
+                      height - FORECAST_ROW - 3, text_w)
 
 
 class RingsRow(NSView):
@@ -672,6 +678,28 @@ def _switch_in_place(view) -> None:
     NSApp.sendAction_to_from_(item.action(), item.target(), item)
 
 
+CHIP_ROW = 24.0  # height added by a line of session chips
+CHIP_LEVELS = {"working": menu_model.OK, "waiting": menu_model.LOW, "idle": ""}
+
+
+def _chips(counts: dict, x: float, y: float, right: float) -> None:
+    """Small pills such as "4 working", "1 waiting", "2 idle", each with a dot
+    in its colour: green, orange, grey."""
+    font = _font(11, NSFontWeightMedium)
+    for state, text in menu_model.session_parts(counts):
+        width = text_width(text, font) + 24
+        if x + width > right:
+            break
+        level = CHIP_LEVELS[state]
+        pill = NSMakeRect(x, y, width, 18)
+        (tone(level, 0.14) if level else NSColor.labelColor().colorWithAlphaComponent_(0.07)).setFill()
+        NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(pill, 9, 9).fill()
+        (tone(level) if level else NSColor.tertiaryLabelColor()).setFill()
+        NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(x + 8, y + 6, 6, 6)).fill()
+        draw_text(text, x + 18, y + 9 - _line(font) / 2, width - 20, font, text_tone(level))
+        x += width + 6
+
+
 RING = 72.0  # the top card's ring
 GLOW_FROM = 85  # the top card glows from this figure: orange, red from 90%
 
@@ -734,7 +762,7 @@ class HeroCard(NSView):
 
     @staticmethod
     def height_for(block: menu_model.Block) -> float:
-        height = TOP + AVATAR + 10
+        height = TOP + AVATAR + 10 + (CHIP_ROW if block.sessions else 0)
         if block.top_percent is not None:
             height += RING + 10
         else:
@@ -767,6 +795,9 @@ class HeroCard(NSView):
         _pill(block.badge, right, TOP + AVATAR / 2, filled=True)
 
         y = TOP + AVATAR + 10
+        if block.sessions:
+            _chips(block.sessions, TEXT_X, y - 4, right)
+            y += CHIP_ROW
         if block.top_percent is None:
             y += draw_wrapped(block.status, TEXT_X, y, right - TEXT_X, _font(12.5, NSFontWeightSemibold),
                               NSColor.labelColor()) + 6
@@ -805,7 +836,11 @@ class OtherRow(NSView):
     sentence, a small ring and its figure, and Switch. While a switch to it
     runs, the menu stays open and the row shows a spinner."""
 
-    HEIGHT = 42.0
+    HEIGHT = 42.0  # the main line; a line of session chips adds CHIP_ROW
+
+    @staticmethod
+    def height_for(block: menu_model.Block) -> float:
+        return OtherRow.HEIGHT + (CHIP_ROW - 2 if block.sessions else 0)
 
     @objc.python_method
     def setup(self, block: menu_model.Block):
@@ -825,10 +860,12 @@ class OtherRow(NSView):
         if self.switching or (item is not None and item.isHighlighted() and not block.active):
             NSColor.controlAccentColor().colorWithAlphaComponent_(0.16).setFill()
             NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
-                NSMakeRect(INSET, 1, width - 2 * INSET, self.HEIGHT - 2), 8, 8).fill()
+                NSMakeRect(INSET, 1, width - 2 * INSET, self.bounds().size.height - 2), 8, 8).fill()
         dim = block.disabled or block.in_run
         right = width - PAD
         size = 24.0
+        if block.sessions:
+            _chips(block.sessions, PAD + size + 9, self.HEIGHT - 4, right)
         _avatar(block, PAD, (self.HEIGHT - size) / 2, size, dim=dim)
         # The whole row switches, so it needs no Switch button; a pill only
         # says why it can't (Disabled, In a terminal) or that it is switching.
@@ -860,12 +897,73 @@ class OtherRow(NSView):
         _switch_in_place(self)
 
 
+class WaitingRow(NSView):
+    """A Claude Code session waiting for you: project, why, its app, and
+    Your turn. A click closes the menu and brings that app to the front."""
+
+    HEIGHT = 40.0
+
+    @objc.python_method
+    def setup(self, waiting: menu_model.Waiting):
+        self.waiting = waiting
+        return self
+
+    def isFlipped(self):
+        return True
+
+    def acceptsFirstMouse_(self, event):
+        return True
+
+    def drawRect_(self, rect):
+        waiting = self.waiting
+        width = self.bounds().size.width
+        item = self.enclosingMenuItem()
+        hovered = item is not None and item.isHighlighted()
+        tone(menu_model.LOW, 0.20 if hovered else 0.11).setFill()
+        NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
+            NSMakeRect(INSET, 1, width - 2 * INSET, self.HEIGHT - 2), 8, 8).fill()
+        right = width - PAD
+        tone(menu_model.LOW).setFill()
+        NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(PAD + 2, self.HEIGHT / 2 - 4, 8, 8)).fill()
+        pill_font = _font(10.5, NSFontWeightSemibold)
+        pill_w = text_width("Your turn", pill_font) + 16
+        pill = NSMakeRect(right - pill_w, self.HEIGHT / 2 - 8, pill_w, 16)
+        tone(menu_model.LOW).setFill()
+        NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(pill, 8, 8).fill()
+        draw_text("Your turn", pill.origin.x, self.HEIGHT / 2 - _line(pill_font) / 2, pill_w, pill_font,
+                  _hex("#1d1d1f"), NSTextAlignmentCenter)
+        app_font = _font(10.5)
+        app_w = min(text_width(waiting.app, app_font) + 4, 90) if waiting.app else 0
+        if app_w:
+            draw_text(waiting.app, right - pill_w - 8 - app_w, self.HEIGHT / 2 - _line(app_font) / 2, app_w,
+                      app_font, NSColor.secondaryLabelColor(), NSTextAlignmentRight)
+        text_x = PAD + 18
+        text_w = right - pill_w - 16 - app_w - text_x
+        draw_text(waiting.project, text_x, 4, text_w, _font(12.5, NSFontWeightSemibold), NSColor.labelColor())
+        draw_text(waiting.note, text_x, 21, text_w, _font(11), text_tone(menu_model.LOW))
+
+    def mouseUp_(self, event):
+        item = self.enclosingMenuItem()
+        if item is None or not item.action():
+            return
+        menu = item.menu()
+        while menu is not None and menu.supermenu() is not None:
+            menu = menu.supermenu()
+        if menu is not None:
+            menu.cancelTracking()
+        NSApp.sendAction_to_from_(item.action(), item.target(), item)
+
+
+def waiting_row(waiting: menu_model.Waiting) -> WaitingRow:
+    return WaitingRow.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, WaitingRow.HEIGHT)).setup(waiting)
+
+
 def hero_card(block: menu_model.Block) -> HeroCard:
     return HeroCard.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, HeroCard.height_for(block))).setup(block)
 
 
 def other_row(block: menu_model.Block) -> OtherRow:
-    return OtherRow.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, OtherRow.HEIGHT)).setup(block)
+    return OtherRow.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, OtherRow.height_for(block))).setup(block)
 
 
 class RunwayView(NSView):

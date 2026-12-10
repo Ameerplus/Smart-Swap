@@ -125,6 +125,9 @@ class Block:
     trend: list = field(default_factory=list)
     sentence: str = ""
     sentence_level: str = ""
+    # Claude Code sessions on this account: {"working": n, "waiting": n,
+    # "idle": n}; empty when it has none.
+    sessions: dict = field(default_factory=dict)
     # Room that would go unused soon: "Use it first: 60% left, resets in ~20 min".
     use_it: str = ""
     use_it_short: str = ""
@@ -268,8 +271,51 @@ def block(item: AccountUsage, now: datetime, limit: float = 90) -> Block:
     return result
 
 
-def blocks(items: list[AccountUsage], now: datetime, limit: float = 90) -> list[Block]:
-    return [block(item, now, limit) for item in items]
+def blocks(items: list[AccountUsage], now: datetime, limit: float = 90, running: list | None = None) -> list[Block]:
+    """One block per account. `running` (from `sessions.scan`) adds each
+    account's session counts; sessions on the active login count for the
+    active account."""
+    result = [block(item, now, limit) for item in items]
+    for item, b in zip(items, result):
+        counts = {"working": 0, "waiting": 0, "idle": 0}
+        for session in running or []:
+            if session.account_uuid == item.account.uuid or (session.account_uuid is None and item.active):
+                counts[session.state] += 1
+        b.sessions = counts if any(counts.values()) else {}
+    return result
+
+
+SESSION_WORDS = (("working", "working"), ("waiting", "waiting"), ("idle", "idle"))
+
+
+def session_parts(counts: dict) -> list[tuple[str, str]]:
+    """(state, text) for each state with sessions, for example
+    [("working", "4 working"), ("waiting", "1 waiting")]."""
+    return [(state, f"{counts[state]} {word}") for state, word in SESSION_WORDS if counts.get(state)]
+
+
+@dataclass
+class Waiting:
+    pid: int
+    project: str
+    note: str
+    app: str
+
+
+MAX_WAITING_ROWS = 3
+
+
+def waiting_rows(running: list | None) -> tuple[list[Waiting], int]:
+    """Sessions waiting for you, at most MAX_WAITING_ROWS, and how many more."""
+    waiting = [s for s in running or [] if s.state == "waiting"]
+    rows = [Waiting(s.pid, s.project, s.note, s.app) for s in waiting[:MAX_WAITING_ROWS]]
+    return rows, max(0, len(waiting) - MAX_WAITING_ROWS)
+
+
+def waiting_alert(session) -> str:
+    """For example `website is waiting for you: Needs your approval.`"""
+    note = session.note.rstrip(".") if session.note else "your turn"
+    return f"{session.project} is waiting for you: {note}."
 
 
 def keep_last_known(new: list[AccountUsage], old: list[AccountUsage]) -> list[AccountUsage]:
@@ -460,6 +506,7 @@ TIPS = {
         "Switch within seconds when Claude Code says a limit was hit. With auto-switch off, it only tells you."
     ),
     "Sound alerts": "Play a sound, or speak, when something happens.",
+    "Your turn alerts": "Show and chime when a Claude Code session finishes or needs your approval. Asks before changing Claude Code's settings.",
     "Open at login": "Start Smart-Swap when you log in to your Mac.",
     # Sound alerts ›
     "Sound alerts on": "Turn all sound alerts on or off.",

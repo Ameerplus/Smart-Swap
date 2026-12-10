@@ -124,7 +124,10 @@ Optional: turn on **Auto-switch** in the menu, and **Sound alerts** in **Setting
 | Part | What it does |
 |---|---|
 | **Claude accounts** · Updated … | When usage was last read. Status messages appear here, for example "Switched to account 2". |
+| **This week, all accounts** | Every account's weekly room added up against this week's pace: *You will make it to the reset, Sat 5pm*, or *Runs out Fri 9pm, before the reset*. A bar shows each account's room in its colour, with a mark at what the rest of the week needs. |
 | **The active account** | A large ring with its highest figure, one plain sentence (*Plenty of room*, *Getting low*, *Almost out*, or *At this pace, out in ~32 min*), when it resets, a thin line of the last 5 hours, and a bar per usage window. From 85% its outline glows, orange, then red from 90%. Bars, rings and numbers fill in as the menu opens. |
+| **Sessions** | Small pills in an account's card: how many Claude Code sessions are *working*, *waiting* for you, or *idle* on it. |
+| **Your turn** | An orange row for each session that finished or needs your approval (at most 3, then *+N more*), and an orange dot on the icon. Click it to bring its app to the front; in Terminal and iTerm, its own tab. Needs **Settings › Your turn alerts**, which asks before adding a small hook to Claude Code's settings. |
 | **Other accounts** | One row each: name, one plain sentence (*Lots of room · 92% left*, *Use it first · resets in 24m*, *At its limit · frees up in 41m*) and a small ring. Click a row to switch: it shows a spinner, the arrows in the menu bar icon turn, and the menu closes when Claude Code has moved. |
 | **Frees up timeline** | Shown when an account is at its limit: when each one can be used again, on a track of the next 5 hours. |
 | **Switch to best** | Switch to the enabled account with the highest priority; within it, an account whose room would soon go unused, then the one with the most room left. |
@@ -145,6 +148,7 @@ Optional: turn on **Auto-switch** in the menu, and **Sound alerts** in **Setting
 | Read usage every › | 30 seconds, 1 minute, 5 minutes | 1 minute |
 | Auto-switch › | On (on/off) · At 80%, 90%, 95%, 98% · Also when Claude Code hits a limit (on/off) | off, at 90%, limits caught |
 | Sound alerts › | See [Sound alerts](#sound-alerts) | off |
+| Your turn alerts | on, off (asks first; adds or removes Smart-Swap's hook in `~/.claude/settings.json`) | off |
 | Open at login | on, off | on |
 
 The same settings from the terminal: `smartswap config`, and `smartswap config set <name> <value>` with `menu-style`, `show-name`, `title`, `show-models`, `refresh`, `auto-switch` or `limit`.
@@ -215,6 +219,7 @@ It is careful with your logins:
 - A login has one holder at a time. While `smartswap run` uses an account, that terminal holds its login, and Smart-Swap doesn't switch to it or renew it until the terminal closes.
 - Usage is read from the same Anthropic endpoint Claude Code uses, and shared between the menu, `watch` and `accounts`, so more views don't mean more reads.
 - To catch limits, it reads only the new lines Claude Code adds to its session files in `~/.claude/projects`, looking for the limit message. It never writes there.
+- To count sessions, it lists running `claude` processes, their folders and when their session files last changed. With Your turn alerts on, Claude Code runs `smartswap hook` in the background when a session finishes or asks for approval; the hook keeps only the time, the session's file name and Claude Code's short message.
 - Logins are never printed, logged, or sent anywhere except to Anthropic.
 
 ## Where Smart-Swap keeps things

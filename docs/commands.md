@@ -9,6 +9,8 @@ Everything in the menu bar app, and more, is also in the `smartswap` command. Ac
 | `smartswap` | Show the active account and its usage. |
 | `smartswap accounts` | List every saved account with its usage. |
 | `smartswap watch` | A live view of every account in the terminal, refreshed on the refresh interval. Ctrl-C to quit. |
+| `smartswap hooks [install \| remove \| status]` | Turn Your turn alerts on or off: adds or removes Smart-Swap's hook in Claude Code's settings. Nothing else there changes. |
+| `smartswap hook` | Run by Claude Code's hook, in the background. Not for typing. |
 | `smartswap statusline [--plain]` | One short line for Claude Code's status line, for example `⇄ Work  5h 72% · Week 38% · out in ~25 min`. Reads only saved figures: fast, no usage reads. `--plain` for no colours. |
 | `smartswap --json` / `smartswap accounts --json` | The active account / every account as JSON, for scripts. Never includes logins. |
 

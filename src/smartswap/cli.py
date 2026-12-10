@@ -365,6 +365,27 @@ def cmd_statusline(args: argparse.Namespace) -> int:
     return statusline.run(colour=not args.plain)
 
 
+def cmd_hook(args: argparse.Namespace) -> int:
+    from . import sessions
+
+    return sessions.hook_main()
+
+
+def cmd_hooks(args: argparse.Namespace) -> int:
+    from . import claude_hooks
+
+    if args.action == "install":
+        claude_hooks.install()
+        print("Added Smart-Swap's hook to Claude Code's settings. New Claude Code sessions report when it is your turn.")
+    elif args.action == "remove":
+        claude_hooks.remove()
+        print("Took Smart-Swap's hook out of Claude Code's settings. Everything else there is unchanged.")
+    else:
+        state = "on" if claude_hooks.is_installed() else "off"
+        print(f"Your turn alerts are {state}. File: {claude_hooks.settings_file()}")
+    return 0
+
+
 def cmd_tokens(args: argparse.Namespace) -> int:
     from . import token_stats
 
@@ -667,6 +688,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_config)
 
     sub.add_parser("watch", help="a live view of every account in the terminal").set_defaults(func=cmd_watch)
+
+    sub.add_parser("hook", help="used by Claude Code's hooks; not for typing").set_defaults(func=cmd_hook)
+
+    p = sub.add_parser("hooks", help="turn \"your turn\" alerts on or off (adds or removes Smart-Swap's Claude Code hook)")
+    p.add_argument("action", nargs="?", choices=["install", "remove", "status"], default="status")
+    p.set_defaults(func=cmd_hooks)
 
     p = sub.add_parser("statusline", help="one line for Claude Code's status line (saved figures only, fast)")
     p.add_argument("--plain", action="store_true", help="no colours")

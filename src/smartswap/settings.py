@@ -30,7 +30,7 @@ MENU_STYLES = (STYLE_CARDS, STYLE_COMPACT, STYLE_RINGS)
 LIMIT_CHOICES = (80, 90, 95, 98)
 
 # Sound alerts (alerts.py). Off until the person turns them on.
-ALERT_EVENTS = ("level", "switched", "available", "login", "all_full")
+ALERT_EVENTS = ("level", "switched", "available", "login", "all_full", "waiting")
 ALERT_LEVEL_CHOICES = (50, 70, 80, 90, 95)
 ALERT_VOLUME_CHOICES = (25, 50, 75, 100)
 ALERT_SCOPES = ("active", "all")

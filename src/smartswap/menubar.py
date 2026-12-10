@@ -49,6 +49,8 @@ from AppKit import (
     NSParagraphStyleAttributeName,
     NSRoundLineCapStyle,
     NSRoundLineJoinStyle,
+    NSRunningApplication,
+    NSApplicationActivateAllWindows,
     NSStatusBar,
     NSWorkspace,
     NSVariableStatusItemLength,
@@ -56,7 +58,7 @@ from AppKit import (
 from Foundation import NSObject, NSRunLoop, NSRunLoopCommonModes, NSTimer
 from PyObjCTools import AppHelper
 
-from . import alerts, choose, history, keychain, limit_catcher, login_item, menu_model, menu_views, overview, paths, signin, sounds, switch
+from . import alerts, choose, claude_hooks, history, keychain, limit_catcher, sessions, login_item, menu_model, menu_views, overview, paths, signin, sounds, switch
 from .cli import EXPECTED_ERRORS
 from .settings import (
     ALERT_EVENTS,
@@ -78,6 +80,17 @@ from .settings import (
 from .store import AccountStore, display_title
 
 TICK_SECONDS = 60
+# Selecting one tab by its terminal device, where the app allows it.
+TAB_SCRIPTS = {
+    "Terminal": (
+        'tell application "Terminal"\n repeat with w in windows\n repeat with t in tabs of w\n'
+        ' if tty of t is "TTY" then\n set selected of t to true\n set index of w to 1\n end if\n'
+        ' end repeat\n end repeat\nend tell'),
+    "iTerm": (
+        'tell application "iTerm2"\n repeat with w in windows\n repeat with t in tabs of w\n'
+        ' repeat with s in sessions of t\n if tty of s is "TTY" then\n select w\n select t\n end if\n'
+        ' end repeat\n end repeat\n end repeat\nend tell'),
+}
 FRAME_SECONDS = 1 / 60
 FILL_SECONDS = 0.8  # bars and rings fill in this long after the menu opens
 TURN_SECONDS = 0.9  # one full turn of the icon's arrows while switching
@@ -113,6 +126,7 @@ ALERT_EVENT_NAMES = (
     ("available", "An account can be used again"),
     ("login", "A login has ended"),
     ("all_full", "Every account is at its limit"),
+    ("waiting", "A session is waiting for you"),
 )
 
 
@@ -144,7 +158,8 @@ def _arrows(scale: float, centre: float, angle: float = 0.0) -> list:
     return paths
 
 
-def icon_image(level: str, percent: float | None = None, ring: bool = False, angle: float = 0.0) -> NSImage:
+def icon_image(level: str, percent: float | None = None, ring: bool = False, angle: float = 0.0,
+               waiting: bool = False) -> NSImage:
     """The ⇄ symbol. Without the ring: a template image macOS colours itself
     under 70%, orange or red above. With the ring (Menu bar shows › Usage
     ring): a thin ring around smaller arrows fills with `percent` in green,
@@ -178,9 +193,20 @@ def icon_image(level: str, percent: float | None = None, ring: bool = False, ang
         for path in _arrows(0.4, centre, angle):
             path.setLineWidth_(1.35)
             path.stroke()
+        if waiting:  # a session is waiting for you
+            _rgb(METER_COLOURS[menu_model.LOW]).setFill()
+            NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(ICON_POINTS - 6.5, 0, 6.5, 6.5)).fill()
         return True
 
     image = NSImage.imageWithSize_flipped_drawingHandler_((ICON_POINTS, ICON_POINTS), True, draw)
+    if waiting and not ring:  # the plain icon gets the dot too
+        def dotted(rect, plain=draw):
+            plain(rect)
+            _rgb(METER_COLOURS[menu_model.LOW]).setFill()
+            NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(ICON_POINTS - 6.5, 0, 6.5, 6.5)).fill()
+            return True
+        image = NSImage.imageWithSize_flipped_drawingHandler_((ICON_POINTS, ICON_POINTS), True, dotted)
+        return image
     image.setTemplate_(not ring and colour is None)
     return image
 
@@ -231,8 +257,9 @@ def _gather(force: bool = False) -> dict:
     kc = keychain.default_keychain()
     added = switch.auto_save_active(kc)
     switch.fill_missing_plans(kc)
-    items = overview.collect(kc, AccountStore.load().accounts, force=force)
-    result = {"items": items, "at": time.time()}
+    accounts = AccountStore.load().accounts
+    items = overview.collect(kc, accounts, force=force)
+    result = {"items": items, "at": time.time(), "sessions": sessions.scan([a.uuid for a in accounts])}
     if added is not None:
         result["message"] = f"Added account {added.account.label}, the one Claude Code uses."
     return result
@@ -311,6 +338,11 @@ def _limit_job(hit: limit_catcher.Hit) -> dict:
     return {"message": message, "alerts": said, "switched": True, **_gather()}
 
 
+def _sessions_job() -> dict:
+    """Only the sessions: fast, after a hook event. Leaves the message alone."""
+    return {"sessions": sessions.scan([a.uuid for a in AccountStore.load().accounts]), "quiet": True}
+
+
 def _switch_job(pick: Callable[[list], tuple[str, str] | None], none_message: str) -> Callable[[], dict]:
     """`pick` returns the account to move to and why, or None."""
     def job() -> dict:
@@ -380,6 +412,7 @@ class Controller(NSObject):
         self.settings = Settings.load()
         self.icon_state = (menu_model.OK, None)
         self.icon_angle = 0.0
+        self.sessions = []
         self.icon_turning = False  # a switch is running: keep turning
         self.icon_target = None  # finish the turn here, then stop
         self.anim_views = []
@@ -410,13 +443,22 @@ class Controller(NSObject):
 
     @objc.python_method
     def watch_limits(self):
-        """Off the main thread: look for limit lines in Claude Code's sessions."""
+        """Off the main thread: look for limit lines in Claude Code's sessions,
+        and for new events from Smart-Swap's Claude Code hook."""
         watcher = limit_catcher.Watcher()
+        events_seen = 0.0
         while True:
             if self.settings.catch_limits:
                 hits = watcher.poll(time.time())
                 if hits:
                     AppHelper.callAfter(self.limit_hit, hits[-1])
+            try:
+                changed = sessions.events_file().stat().st_mtime
+            except OSError:
+                changed = 0.0
+            if changed > events_seen:  # Claude Code's hook said something: look again now
+                events_seen = changed
+                AppHelper.callAfter(self.run_job, _sessions_job, None)
             time.sleep(LIMIT_POLL_SECONDS)
 
     @objc.python_method
@@ -462,8 +504,15 @@ class Controller(NSObject):
         if "items" in result:
             self.items = menu_model.keep_last_known(result["items"], self.items)
             self.updated_at = result["at"]
-        self.message = result.get("message")
-        said = result.get("alerts") or []
+        if not result.get("quiet"):
+            self.message = result.get("message")
+        said = list(result.get("alerts") or [])
+        if "sessions" in result:
+            before = {s.pid for s in self.sessions if s.state == sessions.WAITING}
+            fresh = [s for s in result["sessions"] if s.state == sessions.WAITING and s.pid not in before]
+            if fresh and "waiting" in self.settings.alert_events:
+                said += [menu_model.waiting_alert(s) for s in fresh]
+            self.sessions = result["sessions"]
         if said:
             if alerts.should_sound(self.settings, datetime.now()):
                 sounds.play(self.settings.alert_sound, self.settings.alert_volume, " ".join(said))
@@ -475,7 +524,8 @@ class Controller(NSObject):
     @objc.python_method
     def draw_icon(self):
         level, percent = self.icon_state
-        image = icon_image(level, percent, self.settings.show_ring, self.icon_angle)
+        waiting = any(s.state == sessions.WAITING for s in self.sessions)
+        image = icon_image(level, percent, self.settings.show_ring, self.icon_angle, waiting)
         self.status_item.button().setImage_(image)
 
     @objc.python_method
@@ -557,7 +607,7 @@ class Controller(NSObject):
         now = _now()
         seconds_ago = None if self.updated_at is None else time.time() - self.updated_at
         style = self.settings.menu_style
-        blocks = menu_model.blocks(self.items, now, self.settings.limit)
+        blocks = menu_model.blocks(self.items, now, self.settings.limit, self.sessions)
         self.view_item(menu, menu_views.header(menu_model.updated_text(seconds_ago), self.message))
         runway = menu_model.runway(self.items, now)
         if runway is not None:
@@ -567,6 +617,7 @@ class Controller(NSObject):
             others = [b for b in blocks if not b.active]
             for block in active:
                 self.view_item(menu, menu_views.rings_active(block), tip=menu_model.ACTIVE_CARD_TIP)
+            self.add_waiting(menu)
             if others:
                 self.view_item(menu, menu_views.section_label("Other accounts" if active else "Accounts"))
             for block in others:
@@ -576,11 +627,13 @@ class Controller(NSObject):
             for block in blocks:
                 self.view_item(menu, menu_views.compact_row(block), "chooseAccount:", block.uuid,
                                tip=menu_model.ACTIVE_CARD_TIP if block.active else menu_model.CARD_TIP)
+            self.add_waiting(menu)
         else:
             active = [b for b in blocks if b.active]
             others = [b for b in blocks if not b.active]
             for block in active:
                 self.view_item(menu, menu_views.hero_card(block), tip=menu_model.ACTIVE_CARD_TIP)
+            self.add_waiting(menu)
             if others:
                 self.view_item(menu, menu_views.section_label("Other accounts" if active else "Accounts"))
             for block in others:
@@ -618,6 +671,16 @@ class Controller(NSObject):
         self.build_more(self.submenu(menu, "Accounts"))
         self.build_settings(self.submenu(menu, "Settings"))
         self.item(menu, "Quit Smart-Swap", "quit:", key="q")
+
+    @objc.python_method
+    def add_waiting(self, menu):
+        """A row per session waiting for you (at most 3), then how many more."""
+        rows, more = menu_model.waiting_rows(self.sessions)
+        for row in rows:
+            self.view_item(menu, menu_views.waiting_row(row), "focusSession:", row.pid,
+                           tip=f"Click to bring {row.app or 'its app'} to the front.")
+        if more:
+            self.item(menu, grey_title(f"+{more} more waiting for you"))
 
     @objc.python_method
     def build_more(self, more):
@@ -682,6 +745,7 @@ class Controller(NSObject):
         self.item(auto, "Also when Claude Code hits a limit", "toggleCatchLimits:", state=s.catch_limits)
         self.build_alerts(self.submenu(menu, "Sound alerts"))
         menu.addItem_(NSMenuItem.separatorItem())
+        self.item(menu, "Your turn alerts", "toggleTurnAlerts:", state=claude_hooks.is_installed())
         self.item(menu, "Open at login", "toggleLogin:", state=login_item.is_on())
 
     @objc.python_method
@@ -803,8 +867,9 @@ class Controller(NSObject):
         """Queue a job. Jobs run one at a time, in order, so a click made while
         a refresh is running still happens right after it."""
         self.pending += 1
-        self.message = message
-        self.rebuild_when_closed()
+        if message is not None:
+            self.message = message
+            self.rebuild_when_closed()
         self.worker.submit(job)
 
     @objc.python_method
@@ -1006,6 +1071,48 @@ class Controller(NSObject):
 
     def setLimit_(self, sender):
         self.change_settings(limit=int(sender.representedObject()))
+
+    def toggleTurnAlerts_(self, sender):
+        """Add or take out Smart-Swap's hook in Claude Code's settings, after asking."""
+        on = claude_hooks.is_installed()
+        NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+        alert = NSAlert.alloc().init()
+        if on:
+            alert.setMessageText_("Turn off Your turn alerts?")
+            alert.setInformativeText_("Smart-Swap takes its hook out of Claude Code's settings. "
+                                      "Everything else there stays as it is.")
+            alert.addButtonWithTitle_("Turn off")
+        else:
+            alert.setMessageText_("Turn on Your turn alerts?")
+            alert.setInformativeText_(
+                "Smart-Swap adds a small hook to Claude Code's settings (~/.claude/settings.json), so Claude Code "
+                "tells it when a session finishes or needs your approval. It runs in the background and never "
+                "slows Claude Code. Everything else there stays as it is. Sessions started after this use it.")
+            alert.addButtonWithTitle_("Turn on")
+        alert.addButtonWithTitle_("Cancel")
+        if alert.runModal() != NSAlertFirstButtonReturn:
+            return
+        try:
+            claude_hooks.remove() if on else claude_hooks.install()
+            self.message = "Your turn alerts are off." if on else "Your turn alerts are on for new Claude Code sessions."
+        except (OSError, ValueError) as error:
+            self.message = f"Could not change Claude Code's settings: {error}"
+        self.rebuild_when_closed()
+
+    def focusSession_(self, sender):
+        """Bring the app of a waiting session to the front; in Terminal and
+        iTerm, its own tab too."""
+        pid = sender.representedObject()
+        session = next((s for s in self.sessions if s.pid == pid), None)
+        if session is None or session.app_pid is None:
+            return
+        app = NSRunningApplication.runningApplicationWithProcessIdentifier_(session.app_pid)
+        if app is not None:
+            app.activateWithOptions_(NSApplicationActivateAllWindows)
+        script = TAB_SCRIPTS.get(session.app)
+        if script and session.tty:
+            subprocess.Popen(["osascript", "-e", script.replace("TTY", "/dev/" + session.tty)],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def toggleLogin_(self, sender):
         if login_item.is_on():

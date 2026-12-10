@@ -288,3 +288,26 @@ def test_runway_adds_up_every_account():
     assert mm.runway([item(1, 50, 2)], now) is None  # one account: nothing to add up
     fresh = mm.runway([item(1, 1, 6.9), item(2, 1, 6.9)], now)
     assert fresh.headline == "Plenty of room this week"
+
+
+def test_session_counts_and_waiting_rows():
+    from smartswap.sessions import Session
+
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+    later = now + timedelta(hours=2)
+    work, home = Account(1, "a", "a@x.example", "Work"), Account(2, "b", "b@x.example", "Home")
+    items = [AccountUsage(work, True, Usage([Window("5-hour", 10, later)])),
+             AccountUsage(home, False, Usage([Window("5-hour", 10, later)]))]
+
+    def s(pid, state, uuid=None, project="web"):
+        return Session(pid, "ttys001", f"/p/{project}", uuid, "Terminal", 9, state, "Needs your approval" if state == "waiting" else "")
+
+    running = [s(1, "working"), s(2, "working"), s(3, "waiting", project="api"), s(4, "idle"), s(5, "working", "b")]
+    b = mm.blocks(items, now, 90, running)
+    assert b[0].sessions == {"working": 2, "waiting": 1, "idle": 1}
+    assert mm.session_parts(b[0].sessions) == [("working", "2 working"), ("waiting", "1 waiting"), ("idle", "1 idle")]
+    assert b[1].sessions == {"working": 1, "waiting": 0, "idle": 0}
+    assert mm.blocks(items, now, 90, [])[1].sessions == {}
+    rows, more = mm.waiting_rows(running + [s(6, "waiting"), s(7, "waiting"), s(8, "waiting")])
+    assert [r.project for r in rows] == ["api", "web", "web"] and more == 1
+    assert mm.waiting_alert(running[2]) == "api is waiting for you: Needs your approval."

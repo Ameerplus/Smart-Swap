@@ -23,6 +23,7 @@ from AppKit import (
 from smartswap import menu_model, menu_views
 from smartswap.forecast import Forecast
 from smartswap.overview import AccountUsage
+from smartswap.sessions import Session
 from smartswap.store import Account
 from smartswap.usage import Usage, Window
 
@@ -91,20 +92,37 @@ def line():
     return Line.alloc().initWithFrame_(NSMakeRect(0, 0, menu_views.WIDTH, 9))
 
 
+def example_sessions():
+    """Four sessions on Work (one waiting for approval) and one terminal on Personal."""
+    def one(pid, state, project, uuid=None, note=""):
+        return Session(pid, "ttys001", f"/Users/you/{project}", uuid, "Terminal", 1, state, note)
+    return [one(1, "working", "website"), one(2, "working", "api"), one(3, "idle", "notes"),
+            one(4, "waiting", "mobile-app", note="Needs your approval to run npm test"),
+            one(5, "working", "blog", "b")]
+
+
+def waiting_views():
+    rows, more = menu_model.waiting_rows(example_sessions())
+    return [menu_views.waiting_row(r) for r in rows]
+
+
 def views_for(style):
-    blocks = menu_model.blocks(example_items(), NOW)
+    blocks = menu_model.blocks(example_items(), NOW, 90, example_sessions())
     out = [menu_views.header("Updated just now", None)]
     runway = menu_model.runway(example_items(), NOW)
     if runway is not None:
         out.append(menu_views.runway_view(runway))
     if style == "rings":
         out.append(menu_views.rings_active(blocks[0]))
+        out += waiting_views()
         out.append(menu_views.section_label("Other accounts"))
         out += [menu_views.rings_row(b) for b in blocks[1:]]
     elif style == "compact":
         out += [menu_views.compact_row(b) for b in blocks]
+        out += waiting_views()
     else:
         out.append(menu_views.hero_card(blocks[0]))
+        out += waiting_views()
         out.append(menu_views.section_label("Other accounts"))
         out += [menu_views.other_row(b) for b in blocks[1:]]
     out.append(line())

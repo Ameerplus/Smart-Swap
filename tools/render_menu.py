@@ -30,6 +30,13 @@ NOW = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
 SCALE = 2
 
 
+def work_trend():
+    """Readings over the last 4 hours: a slow start, then a faster climb."""
+    start = NOW.timestamp() - 4 * 3600
+    values = [6, 9, 13, 18, 22, 27, 31, 36, 41, 47, 54, 60, 66, 71, 76]
+    return [(start + i * 4 * 3600 / (len(values) - 1), {"5-hour": (v, None)}) for i, v in enumerate(values)]
+
+
 def example_items():
     soon, week, short = NOW + timedelta(hours=2, minutes=16), NOW + timedelta(days=6, hours=9), NOW + timedelta(minutes=41)
 
@@ -38,7 +45,7 @@ def example_items():
 
     return [
         AccountUsage(Account(1, "a", "you@work.example", "Work", plan="Team"), True, usage(76, 38, 12),
-                     forecast=Forecast("5-hour", 76, 0.75, soon)),
+                     forecast=Forecast("5-hour", 76, 0.75, soon), trend=work_trend()),
         AccountUsage(Account(2, "b", "you@home.example", "you@home.example's Organization", plan="Max 5x"), False,
                      usage(41, 9, 3, five_reset=NOW + timedelta(minutes=24), week_reset=NOW + timedelta(days=6, hours=16))),
         AccountUsage(Account(3, "c", "you@client.example", "Client", plan="Team"), False,
@@ -94,7 +101,9 @@ def views_for(style):
     elif style == "compact":
         out += [menu_views.compact_row(b) for b in blocks]
     else:
-        out += [menu_views.card(b) for b in blocks]
+        out.append(menu_views.hero_card(blocks[0]))
+        out.append(menu_views.section_label("Other accounts"))
+        out += [menu_views.other_row(b) for b in blocks[1:]]
     out.append(line())
     capacity = menu_model.capacity(example_items(), 90, NOW)
     if capacity is not None:

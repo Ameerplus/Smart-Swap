@@ -38,7 +38,7 @@ from AppKit import (
     NSView,
 )
 
-from smartswap import menu_model, menu_views
+from smartswap import menubar, menu_model, menu_views
 from smartswap.forecast import Forecast
 from smartswap.overview import AccountUsage
 from smartswap.store import Account
@@ -151,22 +151,6 @@ MENU_X = W - menu_views.WIDTH - 12
 MENU_Y = BAR_H + 6
 
 
-def _arrows(x, y, size, colour):
-    scale = size / 24
-    colour.setStroke()
-    for stroke in (((4, 8.5), (19, 8.5)), ((15.5, 5), (19, 8.5), (15.5, 12)), ((20, 15.5), (5, 15.5)),
-                   ((8.5, 12), (5, 15.5), (8.5, 19))):
-        path = NSBezierPath.bezierPath()
-        path.setLineWidth_(1.8 * scale)
-        path.setLineCapStyle_(1)
-        path.setLineJoinStyle_(1)
-        (a, b), *rest = stroke
-        path.moveToPoint_((x + a * scale, y + b * scale))
-        for a, b in rest:
-            path.lineToPoint_((x + a * scale, y + b * scale))
-        path.stroke()
-
-
 def _wifi(x, y, colour):
     colour.setStroke()
     for r in (9.0, 6.0, 3.0):
@@ -226,8 +210,8 @@ class Scene(NSView):
         if f.menu_open or f.flash:
             _rgb("#ffffff", (0.2 if f.menu_open else 0) + f.flash).setFill()
             NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(NSMakeRect(item_x, 3, item_w, BAR_H - 6), 5, 5).fill()
-        colours = {menu_model.OUT: _rgb("#ff5a4d"), menu_model.LOW: _rgb("#ffa53d")}
-        _arrows(item_x + 7, 4, 18, colours.get(level, ink))
+        active = next(i for i in items if i.active)
+        menubar.icon_image(level, active.usage.highest(NOW), True).drawInRect_(NSMakeRect(item_x + 7, 4, 18, 18))
         menu_views.draw_text(title, item_x + 30, 5, text_w + 4, font, ink)
 
         if f.toast and f.toast_alpha > 0:
@@ -312,7 +296,15 @@ class Line(NSView):
 def build_menu(f: Frame):
     blocks = menu_model.blocks(demo_items(f.active, f.work_five, f.work_week, f.work_rate), NOW)
     rows = [menu_views.header("Updated just now", f.menu_message)]
-    rows += [menu_views.card(b) for b in blocks]
+    owners = [None]
+    for block in [b for b in blocks if b.active]:
+        rows.append(menu_views.hero_card(block))
+        owners.append(block)
+    rows.append(menu_views.section_label("Other accounts"))
+    owners.append(None)
+    for block in [b for b in blocks if not b.active]:
+        rows.append(menu_views.other_row(block))
+        owners.append(block)
     rows.append(Line.alloc().initWithFrame_(NSMakeRect(0, 0, menu_views.WIDTH, 9)))
     idle, hints = menu_model.button_hints(demo_items(f.active, f.work_five, f.work_week, f.work_rate), NOW)
     rows.append(menu_views.button_row(None, [(b, "") for b in menu_model.BUTTONS], hints, idle))
@@ -322,7 +314,7 @@ def build_menu(f: Frame):
     panel = Panel.alloc().initWithFrame_(NSMakeRect(0, 0, menu_views.WIDTH, height))
     panel.hover = None
     y, cards = 6.0, {}
-    for view, block in zip(rows, [None, *blocks, None, None, None, None]):
+    for view, block in zip(rows, owners + [None] * (len(rows) - len(owners))):
         frame = view.frame()
         view.setFrameOrigin_((0, y))
         panel.addSubview_(view)

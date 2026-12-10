@@ -221,3 +221,51 @@ def test_tooltips_are_short_plain_sentences():
     tips = [*mm.TIPS.values(), mm.CARD_TIP, mm.ACTIVE_CARD_TIP, mm.TIMELINE_TIP, mm.auto_tip(90), mm.limit_tip(95)]
     for tip in tips:
         assert tip.endswith(".") and len(tip) <= 130, tip
+
+
+def test_status_sentence_follows_the_highest_window():
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+    later = now + timedelta(hours=2, minutes=16)
+    acc = Account(1, "a", "a@x.example", "Work")
+
+    def item(*windows, **kw):
+        return AccountUsage(acc, True, Usage(list(windows)), **kw)
+
+    assert mm.status(item(Window("5-hour", 20, later)), now) == ("Plenty of room", mm.OK, "5-hour resets in 2h 16m")
+    # The weekly window is the highest, so it speaks, not the 5-hour one.
+    assert mm.status(item(Window("5-hour", 10, later), Window("Weekly", 93, later)), now)[:2] == ("Almost out", mm.OUT)
+    assert mm.status(item(Window("5-hour", 75, None)), now) == ("Getting low", mm.LOW, "")
+    assert mm.status(AccountUsage(acc, True, None, error="Login expired."), now) == ("Login expired.", "", "")
+    from smartswap.forecast import Forecast
+    soon = Forecast("5-hour", 76, 0.8, later)
+    assert mm.status(item(Window("5-hour", 76, later), forecast=soon), now) == (
+        "At this pace, out in ~30 min", mm.OUT, "Using about 48% an hour")
+    b = mm.block(item(Window("5-hour", 10, later), Window("Weekly", 93, later)), now)
+    assert (b.top_label, b.top_percent, b.top_level) == ("Weekly", 93, mm.OUT)
+
+
+def test_row_sentences_for_other_accounts():
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+
+    def item(percent, minutes=200, **kw):
+        acc = Account(2, "b", "b@x.example", "Home", **kw)
+        return AccountUsage(acc, False, Usage([Window("5-hour", percent, now + timedelta(minutes=minutes))]))
+
+    assert mm.sentence(item(92, 41), 90, now) == ("At its limit · frees up in 41m", mm.OUT)
+    assert mm.sentence(item(41, 24), 90, now) == ("Use it first · resets in 24m", mm.OK)
+    assert mm.sentence(item(8), 90, now) == ("Lots of room · 92% left", mm.OK)
+    assert mm.sentence(item(55), 90, now) == ("45% left · resets in 3h 20m", "")
+    assert mm.sentence(item(8, disabled=True), 90, now) == ("Skipped when switching", "")
+    held = item(8)
+    held.in_run = True
+    assert mm.sentence(held, 90, now) == ("In use in a terminal", "")
+
+
+def test_trend_needs_enough_readings():
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+    t = now.timestamp()
+    readings = [(t - 3600, {"5-hour": (10, None)}), (t - 1800, {"5-hour": (20, None)}), (t, {"5-hour": (30, None)})]
+    points = mm.trend_points(readings, "5-hour", now)
+    assert [p for _, p in points] == [10, 20, 30] and points[-1][0] == 1.0
+    assert mm.trend_points(readings[-2:], "5-hour", now) == []
+    assert mm.trend_points(readings, "Weekly", now) == []

@@ -6,7 +6,7 @@ is about to expire (see `renew`, which takes the switch lock for that).
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
@@ -18,6 +18,8 @@ from .renew import RenewError
 from .settings import Settings
 from .store import Account
 from .usage import RateLimited, Usage, UsageError, fetch_usage
+
+TREND_SECONDS = 5 * 3600
 
 Fetch = Callable[[dict[str, Any]], Usage]
 Renew = Callable[[Keychain, str], dict[str, Any] | None]
@@ -36,6 +38,8 @@ class AccountUsage:
     waiting: bool = False
     # When it would run out at the current pace, if before its reset.
     forecast: Forecast | None = None
+    # Usage readings of the last TREND_SECONDS, oldest first, for the trend line.
+    trend: list = field(default_factory=list)
 
 
 def candidates(items: list[AccountUsage]) -> list[tuple[Account, Usage | None]]:
@@ -124,8 +128,11 @@ def collect(
             def login(uuid=account.uuid):
                 return renewer(keychain, uuid)
         usage, error, read_at, waiting = _read(account.uuid, active, login, fetch, force)
-        ahead = predict(usage, usage_history.readings(account.uuid), datetime.now(timezone.utc))
-        results.append(AccountUsage(account, active, usage, error, account.uuid in held, read_at, waiting, ahead))
+        readings = usage_history.readings(account.uuid)
+        now = datetime.now(timezone.utc)
+        ahead = predict(usage, readings, now)
+        recent = [r for r in readings if now.timestamp() - r[0] <= TREND_SECONDS]
+        results.append(AccountUsage(account, active, usage, error, account.uuid in held, read_at, waiting, ahead, recent))
     return results
 
 

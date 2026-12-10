@@ -50,9 +50,10 @@ from AppKit import (
     NSRoundLineCapStyle,
     NSRoundLineJoinStyle,
     NSStatusBar,
+    NSWorkspace,
     NSVariableStatusItemLength,
 )
-from Foundation import NSObject, NSTimer
+from Foundation import NSObject, NSRunLoop, NSRunLoopCommonModes, NSTimer
 from PyObjCTools import AppHelper
 
 from . import alerts, choose, history, keychain, limit_catcher, login_item, menu_model, menu_views, overview, paths, signin, sounds, switch
@@ -77,6 +78,9 @@ from .settings import (
 from .store import AccountStore, display_title
 
 TICK_SECONDS = 60
+FRAME_SECONDS = 1 / 60
+FILL_SECONDS = 0.8  # bars and rings fill in this long after the menu opens
+TURN_SECONDS = 0.9  # one full turn of the icon's arrows while switching
 SOUND_TIP = "Choose this sound; it plays once so you can hear it."
 
 ICON_POINTS = 18.0
@@ -249,7 +253,7 @@ def _refresh_job(force: bool = False) -> dict:
         if decision is not None:
             done = switch.switch_to(keychain.default_keychain(), decision.target.uuid, decision.reason, history.AUTO)
             message = switched_text(done, decision.reason)
-            result = {"message": message, **_gather()}
+            result = {"message": message, "switched": True, **_gather()}
             switched = alerts.Alert("switched", message)
     result["alerts"] = _new_alerts(result["items"], settings, switched)
     return result
@@ -304,7 +308,7 @@ def _limit_job(hit: limit_catcher.Hit) -> dict:
     done = switch.switch_to(keychain.default_keychain(), target.uuid, hit.reason(), history.LIMIT)
     message = f"{who} {hit.reason()}. Switched to {display_title(done.target)}. Type “continue” in Claude Code."
     said = [message] if "switched" in settings.alert_events else []
-    return {"message": message, "alerts": said, **_gather()}
+    return {"message": message, "alerts": said, "switched": True, **_gather()}
 
 
 def _switch_job(pick: Callable[[list], tuple[str, str] | None], none_message: str) -> Callable[[], dict]:
@@ -313,14 +317,14 @@ def _switch_job(pick: Callable[[list], tuple[str, str] | None], none_message: st
         gathered = _gather()
         picked = pick(gathered["items"])
         if picked is None:
-            return {"message": none_message, **gathered}
+            return {"message": none_message, "switch_job": True, **gathered}
         uuid, reason = picked
         result = switch.switch_to(keychain.default_keychain(), uuid, reason)
         if result.already_active:
             message = f"Already using {display_title(result.target)}."
         else:
             message = f"Switched to {display_title(result.target)}: {reason}."
-        return {"message": message, **_gather()}
+        return {"message": message, "switch_job": True, **_gather()}
 
     return job
 
@@ -376,6 +380,11 @@ class Controller(NSObject):
         self.settings = Settings.load()
         self.icon_state = (menu_model.OK, None)
         self.icon_angle = 0.0
+        self.icon_turning = False  # a switch is running: keep turning
+        self.icon_target = None  # finish the turn here, then stop
+        self.anim_views = []
+        self.anim_timer = None
+        self.close_after_switch = False
         self.refresh_timer = None
         self.worker = Worker(self.deliver)
         return self
@@ -441,6 +450,15 @@ class Controller(NSObject):
     @objc.python_method
     def deliver(self, result: dict):
         self.pending -= 1
+        # A switch someone asked for has finished, or nothing is left to run
+        # (a switch that failed with an error says neither).
+        if result.get("switch_job") or (self.pending == 0 and (self.icon_turning or self.close_after_switch)):
+            self.turn_icon(False)
+            if self.close_after_switch:
+                self.close_after_switch = False
+                self.close_menu()
+        elif result.get("switched") and not self.icon_turning:  # auto-switch or the limit catcher
+            self.turn_icon(False)
         if "items" in result:
             self.items = menu_model.keep_last_known(result["items"], self.items)
             self.updated_at = result["at"]
@@ -516,6 +534,7 @@ class Controller(NSObject):
 
     @objc.python_method
     def view_item(self, menu, view, action=None, represented=None, tip=None):
+        self.anim_views.append(view)
         entry = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("", action, "")
         if tip:
             view.setToolTip_(tip)
@@ -534,10 +553,11 @@ class Controller(NSObject):
         (the user's design), Compact (one row per account) or Rings."""
         menu = self.menu
         menu.removeAllItems()
+        self.anim_views = []
         now = _now()
         seconds_ago = None if self.updated_at is None else time.time() - self.updated_at
         style = self.settings.menu_style
-        blocks = menu_model.blocks(self.items, now)
+        blocks = menu_model.blocks(self.items, now, self.settings.limit)
         self.view_item(menu, menu_views.header(menu_model.updated_text(seconds_ago), self.message))
         if style == STYLE_RINGS:
             active = [b for b in blocks if b.active]
@@ -554,9 +574,15 @@ class Controller(NSObject):
                 self.view_item(menu, menu_views.compact_row(block), "chooseAccount:", block.uuid,
                                tip=menu_model.ACTIVE_CARD_TIP if block.active else menu_model.CARD_TIP)
         else:
-            for block in blocks:
-                self.view_item(menu, menu_views.card(block), "chooseAccount:", block.uuid,
-                               tip=menu_model.ACTIVE_CARD_TIP if block.active else menu_model.CARD_TIP)
+            active = [b for b in blocks if b.active]
+            others = [b for b in blocks if not b.active]
+            for block in active:
+                self.view_item(menu, menu_views.hero_card(block), tip=menu_model.ACTIVE_CARD_TIP)
+            if others:
+                self.view_item(menu, menu_views.section_label("Other accounts" if active else "Accounts"))
+            for block in others:
+                self.view_item(menu, menu_views.other_row(block), "chooseAccount:", block.uuid,
+                               tip=menu_model.CARD_TIP)
         if not self.items and self.updated_at is not None:
             self.item(menu, grey_title("No saved accounts yet. Use Accounts › Sign in with another account…"))
         menu.addItem_(NSMenuItem.separatorItem())
@@ -697,14 +723,75 @@ class Controller(NSObject):
     def menuWillOpen_(self, menu):
         if menu is self.menu:
             self.menu_open = True
+            menu_views.Motion.phase = 0.0
+            if not reduce_motion():
+                menu_views.Motion.progress = 0.0
+                self.start_animation()
 
     def menuDidClose_(self, menu):
         if menu is not self.menu:
             return
         self.menu_open = False
+        menu_views.Motion.progress = 1.0
+        for view in self.anim_views:
+            if isinstance(view, menu_views.OtherRow):
+                view.switching = False
         if self.rebuild_waiting:
             self.rebuild_waiting = False
             self.rebuild()
+
+    # Motion.
+
+    @objc.python_method
+    def start_animation(self):
+        if self.anim_timer is None:
+            self.anim_timer = NSTimer.timerWithTimeInterval_target_selector_userInfo_repeats_(
+                FRAME_SECONDS, self, "animate:", None, True)
+            # Common modes: the timer also runs while the menu is open.
+            NSRunLoop.currentRunLoop().addTimer_forMode_(self.anim_timer, NSRunLoopCommonModes)
+
+    def animate_(self, timer):
+        """One frame: fill the menu in, keep the glow and spinner moving, and
+        turn the icon's arrows. Stops when nothing moves."""
+        motion = menu_views.Motion
+        busy = False
+        if self.menu_open:
+            motion.phase += FRAME_SECONDS
+            filling = motion.progress < 1.0
+            if filling:
+                motion.progress = min(1.0, motion.phase / FILL_SECONDS)
+            for view in self.anim_views:
+                live = (isinstance(view, menu_views.HeroCard) and view.glows() and not reduce_motion()) or (
+                    isinstance(view, menu_views.OtherRow) and view.switching)
+                if filling or live:
+                    view.setNeedsDisplay_(True)
+                busy = busy or live
+            busy = busy or filling
+        if self.icon_turning or self.icon_target is not None:
+            self.icon_angle += 360 * FRAME_SECONDS / TURN_SECONDS
+            if not self.icon_turning and self.icon_angle >= self.icon_target:
+                self.icon_angle, self.icon_target = 0.0, None
+            self.draw_icon()
+            busy = True
+        if not busy:
+            timer.invalidate()
+            self.anim_timer = None
+
+    @objc.python_method
+    def turn_icon(self, on: bool):
+        """Keep the arrows turning while a switch runs; when it ends, finish
+        the half turn they are in (⇄ looks the same every half turn). Called
+        with False and no switch running: one half turn, for an auto-switch."""
+        if reduce_motion():
+            return
+        if on:
+            self.icon_turning, self.icon_target = True, None
+        elif self.icon_turning:
+            self.icon_turning = False
+            self.icon_target = (math.floor(self.icon_angle / 180) + 1) * 180
+        else:
+            self.icon_target = self.icon_angle + 180
+        self.start_animation()
 
     # Actions.
 
@@ -744,18 +831,27 @@ class Controller(NSObject):
         uuid = sender.representedObject()
         if any(item.active and item.account.uuid == uuid for item in self.items):
             return
+        view = sender.view() if hasattr(sender, "view") else None
+        if isinstance(view, menu_views.OtherRow) and self.menu_open:
+            view.switching = True  # the menu stays open with a spinner until the switch is done
+            self.close_after_switch = True
+            self.start_animation()
+        self.turn_icon(True)
         self.run_job(_switch_job(lambda items: (uuid, "you picked it"), ""), "Switching…")
 
     def switchBest_(self, sender):
         self.close_menu()
+        self.turn_icon(True)
         self.run_job(_switch_job(_pick_best, "Could not read usage for any saved account."), "Switching…")
 
     def switchRotate_(self, sender):
         self.close_menu()
+        self.turn_icon(True)
         self.run_job(_switch_job(_pick_rotate, "There is no other enabled account."), "Switching…")
 
     def switchAvailable_(self, sender):
         message = f"No other enabled account is under {self.settings.limit}%."
+        self.turn_icon(True)
         self.run_job(_switch_job(_pick_available, message), "Switching…")
 
     def addCurrent_(self, sender):
@@ -922,6 +1018,11 @@ class Controller(NSObject):
 
     def quit_(self, sender):
         NSApplication.sharedApplication().terminate_(None)
+
+
+def reduce_motion() -> bool:
+    """The Mac's Reduce motion setting (Accessibility > Display)."""
+    return bool(NSWorkspace.sharedWorkspace().accessibilityDisplayShouldReduceMotion())
 
 
 def _single_instance():

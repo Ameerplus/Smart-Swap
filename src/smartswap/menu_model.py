@@ -27,6 +27,7 @@ OUT_FROM = 90
 # Figures read less than this long ago are shown without a note, even while
 # Smart-Swap waits for Anthropic: they are still close enough.
 STALE_NOTE_SECONDS = 300
+TREND_HOURS = 5
 
 
 def level(percent: float) -> str:
@@ -111,6 +112,19 @@ class Block:
     forecast: str = ""
     forecast_short: str = ""
     urgent: bool = False
+    # The top card and the other accounts' rows (Cards style): the highest
+    # live window, a plain sentence and its colour level ("" = grey), a
+    # second line, and the trend of that window as (0-1 across the last
+    # 5 hours, percent) points.
+    top_percent: float | None = None
+    top_label: str = ""
+    top_level: str = OK
+    status: str = ""
+    status_level: str = ""
+    detail: str = ""
+    trend: list = field(default_factory=list)
+    sentence: str = ""
+    sentence_level: str = ""
     # Room that would go unused soon: "Use it first: 60% left, resets in ~20 min".
     use_it: str = ""
     use_it_short: str = ""
@@ -138,7 +152,71 @@ def heading(item: AccountUsage) -> str:
     return f"{account.number}  " + " · ".join(details)
 
 
-def block(item: AccountUsage, now: datetime) -> Block:
+def top_window(usage: Usage | None, now: datetime) -> Window | None:
+    """The live window with the highest figure: the one that runs out first."""
+    return None if usage is None else max(usage.live_windows(now), key=lambda w: w.percent, default=None)
+
+
+def _resets(window: Window, now: datetime) -> str:
+    if window.resets_at is None or window.resets_at <= now:
+        return ""
+    return duration((window.resets_at - now).total_seconds())
+
+
+def status(item: AccountUsage, now: datetime) -> tuple[str, str, str]:
+    """The active account's sentence, its colour level ("" = grey) and a
+    second line, for example ("Plenty of room", OK, "5-hour resets in 2h 16m")."""
+    top = top_window(item.usage, now)
+    if item.usage is None:
+        return item.error or "Usage unknown.", "", ""
+    if top is None:
+        return "Plenty of room", OK, "No usage reported yet."
+    resets = _resets(top, now)
+    detail = f"{top.label} resets in {resets}" if resets else ""
+    if item.forecast is not None:
+        line = f"At this pace, out in ~{forecast.short_minutes(item.forecast.minutes_to(100))}"
+        rate = f"Using about {round(item.forecast.per_minute * 60)}% an hour"
+        return line, OUT if forecast.urgent(item.forecast) else LOW, rate
+    if top.percent >= OUT_FROM:
+        return "Almost out", OUT, detail
+    if top.percent >= LOW_FROM:
+        return "Getting low", LOW, detail
+    return "Plenty of room", OK, detail
+
+
+def sentence(item: AccountUsage, limit: float, now: datetime) -> tuple[str, str]:
+    """Another account's one line and its colour level ("" = grey)."""
+    if item.in_run:
+        return "In use in a terminal", ""
+    if item.account.disabled:
+        return "Skipped when switching", ""
+    if item.usage is None:
+        return item.error or "Usage unknown.", ""
+    at = free_at(item.usage, item.account.limit_or(limit), now)
+    if at is not None:
+        return f"At its limit · frees up in {duration((at - now).total_seconds())}", OUT
+    minutes = choose.use_it_minutes(item.usage, now)
+    room = round(100 - item.usage.highest(now))
+    if minutes is not None:
+        return f"Use it first · resets in {duration(minutes * 60)}", OK
+    if room >= 70:
+        return f"Lots of room · {room}% left", OK
+    top = top_window(item.usage, now)
+    resets = _resets(top, now) if top else ""
+    return f"{room}% left" + (f" · resets in {resets}" if resets else ""), ""
+
+
+def trend_points(readings: list, label: str, now: datetime) -> list[tuple[float, float]]:
+    """(0-1 across the last 5 hours, percent) for one window. Empty when there
+    are too few readings, or they cover under 10 minutes, to draw a line."""
+    start = now.timestamp() - TREND_HOURS * 3600
+    points = [(t, w[label][0]) for t, w in readings if label in w and t >= start]
+    if len(points) < 3 or points[-1][0] - points[0][0] < 600:
+        return []
+    return [((t - start) / (TREND_HOURS * 3600), p) for t, p in points]
+
+
+def block(item: AccountUsage, now: datetime, limit: float = 90) -> Block:
     account = item.account
     title = display_title(account)
     result = Block(
@@ -162,6 +240,12 @@ def block(item: AccountUsage, now: datetime) -> Block:
         result.forecast = forecast.text(item.forecast)
         result.forecast_short = forecast.short_text(item.forecast)
         result.urgent = forecast.urgent(item.forecast)
+    top = top_window(item.usage, now)
+    if top is not None:
+        result.top_percent, result.top_label, result.top_level = top.percent, top.label, level(top.percent)
+        result.trend = trend_points(item.trend, top.label, now)
+    result.status, result.status_level, result.detail = status(item, now)
+    result.sentence, result.sentence_level = sentence(item, limit, now)
     if item.usage is None:
         result.message = item.error or "Usage unknown."
         return result
@@ -184,8 +268,8 @@ def block(item: AccountUsage, now: datetime) -> Block:
     return result
 
 
-def blocks(items: list[AccountUsage], now: datetime) -> list[Block]:
-    return [block(item, now) for item in items]
+def blocks(items: list[AccountUsage], now: datetime, limit: float = 90) -> list[Block]:
+    return [block(item, now, limit) for item in items]
 
 
 def keep_last_known(new: list[AccountUsage], old: list[AccountUsage]) -> list[AccountUsage]:

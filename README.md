@@ -99,7 +99,7 @@ Pick one in **Settings › Menu style**. Each follows light and dark mode and yo
 | Cards (default) | Compact | Rings |
 |---|---|---|
 | <img src="docs/images/menu-cards-dark.png" width="260" alt="Cards style"> | <img src="docs/images/menu-compact-dark.png" width="260" alt="Compact style"> | <img src="docs/images/menu-rings-dark.png" width="260" alt="Rings style"> |
-| A card per account with a bar per window. | One slim row per account, like the Wi-Fi menu. | Rings for the active account, small rings for the others. |
+| A large card for the active account, a slim row for each other one. | One slim row per account, like the Wi-Fi menu. | Rings for the active account, small rings for the others. |
 
 ## First setup
 
@@ -115,15 +115,15 @@ Optional: turn on **Auto-switch** in the menu, and **Sound alerts** in **Setting
 
 ## The menu bar app
 
-**The title** shows the ⇄ icon and the active account's figures, for example `20% · 18% · Fable 6%`: the 5-hour window, the weekly window, and each per-model window. **The icon's colour** follows the highest of them: plain under 70%, orange from 70%, red from 90%.
+**The title** shows the ⇄ icon inside a ring that fills with the active account's highest figure (green, orange, red), then the active account's figures, for example `20% · 18% · Fable 6%`: the 5-hour window, the weekly window, and each per-model window. **The icon's colour** follows the highest of them: plain under 70%, orange from 70%, red from 90%.
 
 **The menu**, from top to bottom. Rest the pointer on any option to see what it does.
 
 | Part | What it does |
 |---|---|
 | **Claude accounts** · Updated … | When usage was last read. Status messages appear here, for example "Switched to account 2". |
-| **Account cards** | One per account: name, email and plan, the **Active** badge or **Switch**, and a bar per usage window with its percentage and reset time. Click a card to switch to that account. Cards also show **Disabled** or **In a terminal** when that applies. |
-| **Under each account** | *5-hour runs out in ~32 min at this pace* (orange, red under 30 minutes) when it would run out before it resets. *Use it first* (green) when its 5-hour room resets within 45 minutes with at least 20% left. |
+| **The active account** | A large ring with its highest figure, one plain sentence (*Plenty of room*, *Getting low*, *Almost out*, or *At this pace, out in ~32 min*), when it resets, a thin line of the last 5 hours, and a bar per usage window. It glows red from 85%. Bars, rings and numbers fill in as the menu opens. |
+| **Other accounts** | One row each: name, one plain sentence (*Lots of room · 92% left*, *Use it first · resets in 24m*, *At its limit · frees up in 41m*) and a small ring. Click a row to switch: it shows a spinner, the arrows in the menu bar icon turn, and the menu closes when Claude Code has moved. |
 | **Frees up timeline** | Shown when an account is at its limit: when each one can be used again, on a track of the next 5 hours. |
 | **Switch to best** | Switch to the enabled account with the highest priority; within it, an account whose room would soon go unused, then the one with the most room left. |
 | **Switch to next** | Switch to the next enabled account. |

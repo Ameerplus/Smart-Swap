@@ -5,9 +5,14 @@ the person's accent colour. Account cards draw their own highlight, as AppKit
 asks of views in menu items, and close the menu before they act.
 """
 
+import math
+
 import objc
 from AppKit import (
     NSApp,
+    NSAppearance,
+    NSAppearanceNameAqua,
+    NSAppearanceNameDarkAqua,
     NSAttributedString,
     NSBezierPath,
     NSColor,
@@ -46,6 +51,38 @@ from AppKit import (
 from . import menu_model
 
 WIDTH = 330.0
+
+
+class Motion:
+    """Shared animation state, moved by the menu bar app while the menu is
+    open. `progress` (0 to 1) fills bars, rings and numbers in; it rests at 1,
+    so pictures and a menu built while closed are always full. `phase` is
+    seconds since the menu opened, for the glow and the spinner."""
+
+    progress = 1.0
+    phase = 0.0
+
+
+def eased() -> float:
+    return 1 - (1 - Motion.progress) ** 3
+
+
+# Text colours per level, readable on light and on dark menus.
+TEXT_TONES = {
+    menu_model.OK: ("#1e7b34", "#4cd964"),
+    menu_model.LOW: ("#a35200", "#ffb340"),
+    menu_model.OUT: ("#c4291c", "#ff6961"),
+}
+
+
+def text_tone(level: str) -> NSColor:
+    """A level's text colour for the light or dark look being drawn; grey for ""."""
+    if level not in TEXT_TONES:
+        return NSColor.secondaryLabelColor()
+    light, dark = TEXT_TONES[level]
+    names = [NSAppearanceNameAqua, NSAppearanceNameDarkAqua]
+    name = NSAppearance.currentDrawingAppearance().bestMatchFromAppearancesWithNames_(names)
+    return _hex(dark if name == NSAppearanceNameDarkAqua else light)
 INSET = 5.0  # card edge from the menu edge
 PAD = 14.0  # content edge from the menu edge
 AVATAR = 24.0
@@ -166,17 +203,6 @@ def forecast_colour(block, dim=False) -> NSColor:
     return tone(menu_model.OUT if block.urgent else menu_model.LOW, 0.6 if dim else 1.0)
 
 
-def notes(block, dim=False) -> list[tuple[str, str, NSColor]]:
-    """The extra lines under an account's figures: when it runs out at this
-    pace, and room that would go unused soon."""
-    out = []
-    if block.forecast:
-        out.append(("gauge.with.needle", block.forecast, forecast_colour(block, dim)))
-    if block.use_it:
-        out.append(("hourglass", block.use_it, tone(menu_model.OK, 0.6 if dim else 1.0)))
-    return out
-
-
 def _close_and_send(view) -> None:
     """Close the menu, then send the item's action, as a normal item would."""
     item = view.enclosingMenuItem()
@@ -189,90 +215,6 @@ def _close_and_send(view) -> None:
         menu.cancelTracking()
     if item.action():
         NSApp.sendAction_to_from_(item.action(), item.target(), item)
-
-
-class AccountCard(NSView):
-    """One account: initial, title, email and plan, badge, then one compact
-    line per window: label, bar, percentage, and its reset time."""
-
-    @objc.python_method
-    def setup(self, block: menu_model.Block):
-        self.block = block
-        return self
-
-    @staticmethod
-    def height_for(block: menu_model.Block) -> float:
-        height = TOP + AVATAR + 5 + METER_ROW * len(block.meters)
-        height += FORECAST_ROW * len(notes(block))
-        if block.message:
-            height += wrapped_height(block.message, WIDTH - PAD - TEXT_X, _font(11)) + 3
-        return height + 7
-
-    def isFlipped(self):
-        return True
-
-    def acceptsFirstMouse_(self, event):
-        return True
-
-    def drawRect_(self, rect):
-        block = self.block
-        bounds = self.bounds()
-        item = self.enclosingMenuItem()
-        hovered = item is not None and item.isHighlighted() and not block.active
-        card = NSMakeRect(INSET, 1, bounds.size.width - 2 * INSET, bounds.size.height - 2)
-        if block.active or hovered:
-            alpha = 0.16 if hovered else 0.10
-            NSColor.controlAccentColor().colorWithAlphaComponent_(alpha).setFill()
-            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(card, 8, 8).fill()
-
-        dim = block.disabled or block.in_run
-        ink = NSColor.secondaryLabelColor() if dim else NSColor.labelColor()
-        mute = NSColor.secondaryLabelColor()
-        right = bounds.size.width - PAD
-
-        avatar = NSMakeRect(PAD, TOP, AVATAR, AVATAR)
-        _hex(block.colour).colorWithAlphaComponent_(0.55 if dim else 1.0).setFill()
-        NSBezierPath.bezierPathWithOvalInRect_(avatar).fill()
-        initial_font = _font(11.5, NSFontWeightSemibold)
-        draw_text(block.initial, PAD, TOP + (AVATAR - _line(initial_font)) / 2, AVATAR, initial_font,
-                  NSColor.whiteColor(), NSTextAlignmentCenter)
-
-        badge_font = _font(10.5, NSFontWeightSemibold)
-        badge_w = text_width(block.badge, badge_font) + 16
-        text_w = right - badge_w - 8 - TEXT_X
-        draw_text(block.title, TEXT_X, TOP - 2, text_w, _font(12.5, NSFontWeightSemibold), ink)
-        draw_text(block.subtitle, TEXT_X, TOP + 12, text_w, _font(11), mute)
-        _pill(block.badge, right, TOP + AVATAR / 2, filled=block.active)
-
-        y = TOP + AVATAR + 5
-        label_font, pct_font, reset_font = _font(11), _font(11, NSFontWeightSemibold, True), _font(10.5, digits=True)
-        reset_x = right - RESET_W
-        pct_x = reset_x - 6 - PCT_W
-        track_w = pct_x - 6 - TRACK_X
-        for meter in block.meters:
-            draw_text(meter.label, TEXT_X, y, LABEL_W, label_font, mute)
-            track = NSMakeRect(TRACK_X, y + (METER_ROW - TRACK_H) / 2 - 0.5, track_w, TRACK_H)
-            NSColor.labelColor().colorWithAlphaComponent_(0.12).setFill()
-            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(track, 2.5, 2.5).fill()
-            filled = track_w * max(0.0, min(meter.percent, 100.0)) / 100
-            if filled > 0:
-                r, g, b = TONES[meter.level]
-                NSColor.colorWithSRGBRed_green_blue_alpha_(r, g, b, 0.6 if dim else 1.0).setFill()
-                fill = NSMakeRect(TRACK_X, track.origin.y, max(filled, TRACK_H), TRACK_H)
-                NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(fill, 2.5, 2.5).fill()
-            draw_text(meter.figure, pct_x, y, PCT_W, pct_font, ink, NSTextAlignmentRight)
-            if meter.reset_short:
-                draw_text(meter.reset_short, reset_x, y + 0.5, RESET_W, reset_font, mute, NSTextAlignmentRight)
-            y += METER_ROW
-        for symbol, text, colour in notes(block, dim):
-            draw_note(symbol, text, colour, TEXT_X, y + 2, right - TEXT_X)
-            y += FORECAST_ROW
-        if block.message:
-            draw_wrapped(block.message, TEXT_X, y + 1, right - TEXT_X, _font(11), mute)
-
-    def mouseUp_(self, event):
-        if not self.block.active:
-            _close_and_send(self)
 
 
 class HeaderView(NSView):
@@ -696,6 +638,218 @@ def capacity_view(capacity: menu_model.Capacity) -> CapacityView:
     return CapacityView.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, CapacityView.HEIGHT)).setup(capacity)
 
 
+RING = 72.0  # the top card's ring
+GLOW_FROM = 85  # the top card glows red from this figure
+
+
+def _meters(block, y, left, right, dim=False) -> float:
+    """One line per usage window: label, bar, percentage, reset. Bars and
+    figures fill in with the menu's opening motion. Returns the new y."""
+    label_font, pct_font, reset_font = _font(11), _font(11, NSFontWeightSemibold, True), _font(10.5, digits=True)
+    ink = NSColor.secondaryLabelColor() if dim else NSColor.labelColor()
+    mute = NSColor.secondaryLabelColor()
+    reset_x = right - RESET_W
+    pct_x = reset_x - 6 - PCT_W
+    track_x = left + LABEL_W + 4
+    track_w = pct_x - 6 - track_x
+    grow = eased()
+    for meter in block.meters:
+        draw_text(meter.label, left, y, LABEL_W, label_font, mute)
+        track = NSMakeRect(track_x, y + (METER_ROW - TRACK_H) / 2 - 0.5, track_w, TRACK_H)
+        NSColor.labelColor().colorWithAlphaComponent_(0.12).setFill()
+        NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(track, 2.5, 2.5).fill()
+        filled = track_w * max(0.0, min(meter.percent, 100.0)) / 100 * grow
+        if filled > 0:
+            tone(meter.level, 0.6 if dim else 1.0).setFill()
+            fill = NSMakeRect(track_x, track.origin.y, max(filled, TRACK_H), TRACK_H)
+            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(fill, 2.5, 2.5).fill()
+        draw_text(f"{round(meter.percent * grow)}%", pct_x, y, PCT_W, pct_font, ink, NSTextAlignmentRight)
+        if meter.reset_short:
+            draw_text(meter.reset_short, reset_x, y + 0.5, RESET_W, reset_font, mute, NSTextAlignmentRight)
+        y += METER_ROW
+    return y
+
+
+def _trend(points, x, y, width, height, level) -> None:
+    """A thin line of the last 5 hours, drawn in as the menu opens."""
+    if not points:
+        return
+    path = NSBezierPath.bezierPath()
+    path.setLineWidth_(1.6)
+    path.setLineCapStyle_(1)
+    path.setLineJoinStyle_(1)
+    limit = eased()
+    for index, (share, percent) in enumerate(points):
+        if index and share > limit:
+            break
+        point = (x + width * share, y + height - height * max(0.0, min(percent, 100.0)) / 100)
+        path.lineToPoint_(point) if index else path.moveToPoint_(point)
+    tone(level).setStroke()
+    path.stroke()
+
+
+class HeroCard(NSView):
+    """Cards style: the active account. A large ring with the highest
+    figure, one plain sentence, a second line, the last 5 hours as a thin
+    line, then every window as a bar. Glows red when close to the limit."""
+
+    @objc.python_method
+    def setup(self, block: menu_model.Block):
+        self.block = block
+        return self
+
+    @staticmethod
+    def height_for(block: menu_model.Block) -> float:
+        height = TOP + AVATAR + 10
+        if block.top_percent is not None:
+            height += RING + 10
+        else:
+            height += wrapped_height(block.status, WIDTH - PAD - TEXT_X, _font(12.5, NSFontWeightSemibold)) + 6
+        height += METER_ROW * len(block.meters)
+        if block.message:
+            height += wrapped_height(block.message, WIDTH - PAD - TEXT_X, _font(11)) + 3
+        return height + 8
+
+    def isFlipped(self):
+        return True
+
+    def glows(self) -> bool:
+        return (self.block.top_percent or 0) >= GLOW_FROM
+
+    def drawRect_(self, rect):
+        block = self.block
+        bounds = self.bounds()
+        card = NSMakeRect(INSET, 1, bounds.size.width - 2 * INSET, bounds.size.height - 2)
+        shape = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(card, 9, 9)
+        NSColor.controlAccentColor().colorWithAlphaComponent_(0.10).setFill()
+        shape.fill()
+        if self.glows():
+            strength = 0.5 - 0.5 * math.cos(2 * math.pi * Motion.phase / 1.6)
+            tone(menu_model.OUT, 0.25 + 0.5 * strength).setStroke()
+            shape.setLineWidth_(1.5 + strength)
+            shape.stroke()
+        right = bounds.size.width - PAD
+        _avatar(block, PAD, TOP, AVATAR)
+        badge_w = text_width(block.badge, _font(10.5, NSFontWeightSemibold)) + 16
+        text_w = right - badge_w - 8 - TEXT_X
+        draw_text(block.title, TEXT_X, TOP - 2, text_w, _font(12.5, NSFontWeightSemibold), NSColor.labelColor())
+        draw_text(block.subtitle, TEXT_X, TOP + 12, text_w, _font(11), NSColor.secondaryLabelColor())
+        _pill(block.badge, right, TOP + AVATAR / 2, filled=True)
+
+        y = TOP + AVATAR + 10
+        if block.top_percent is None:
+            y += draw_wrapped(block.status, TEXT_X, y, right - TEXT_X, _font(12.5, NSFontWeightSemibold),
+                              NSColor.labelColor()) + 6
+        else:
+            grow = eased()
+            centre = (PAD + RING / 2, y + RING / 2)
+            _ring(centre[0], centre[1], RING / 2 - 4, 7, block.top_percent * grow, block.top_level)
+            big = _font(17, NSFontWeightSemibold, True)
+            draw_text(f"{round(block.top_percent * grow)}%", PAD, centre[1] - _line(big) / 2 - 5, RING, big,
+                      NSColor.labelColor(), NSTextAlignmentCenter)
+            draw_text(block.top_label, PAD, centre[1] + 7, RING, _font(9.5), NSColor.secondaryLabelColor(),
+                      NSTextAlignmentCenter)
+            x = PAD + RING + 12
+            width = right - x
+            status_font = _font(12.5, NSFontWeightSemibold)
+            line_y = y + 6
+            dot = NSMakeRect(x, line_y + _line(status_font) / 2 - 3.5, 7, 7)
+            tone(block.status_level or block.top_level).setFill()
+            NSBezierPath.bezierPathWithOvalInRect_(dot).fill()
+            draw_text(block.status, x + 12, line_y, width - 12, status_font, text_tone(block.status_level))
+            line_y += _line(status_font) + 2
+            if block.detail:
+                draw_text(block.detail, x, line_y, width, _font(11), NSColor.secondaryLabelColor())
+                line_y += _line(_font(11)) + 6
+            if block.trend:
+                _trend(block.trend, x, line_y, 96, 22, block.top_level)
+                draw_text("last 5 hours", x + 102, line_y + 6, width - 102, _font(10), NSColor.secondaryLabelColor())
+            y += RING + 10
+        y = _meters(block, y, TEXT_X, right)
+        if block.message:
+            draw_wrapped(block.message, TEXT_X, y + 1, right - TEXT_X, _font(11), NSColor.secondaryLabelColor())
+
+
+class OtherRow(NSView):
+    """Cards style: another account as one row: initial, name, one plain
+    sentence, a small ring and its figure, and Switch. While a switch to it
+    runs, the menu stays open and the row shows a spinner."""
+
+    HEIGHT = 42.0
+
+    @objc.python_method
+    def setup(self, block: menu_model.Block):
+        self.block, self.switching = block, False
+        return self
+
+    def isFlipped(self):
+        return True
+
+    def acceptsFirstMouse_(self, event):
+        return True
+
+    def drawRect_(self, rect):
+        block = self.block
+        width = self.bounds().size.width
+        item = self.enclosingMenuItem()
+        if self.switching or (item is not None and item.isHighlighted() and not block.active):
+            NSColor.controlAccentColor().colorWithAlphaComponent_(0.16).setFill()
+            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
+                NSMakeRect(INSET, 1, width - 2 * INSET, self.HEIGHT - 2), 8, 8).fill()
+        dim = block.disabled or block.in_run
+        right = width - PAD
+        size = 24.0
+        _avatar(block, PAD, (self.HEIGHT - size) / 2, size, dim=dim)
+        # The whole row switches, so it needs no Switch button; a pill only
+        # says why it can't (Disabled, In a terminal) or that it is switching.
+        label = "Switching" if self.switching else ("" if block.badge == "Switch" else block.badge)
+        pill_w = 0.0
+        if label:
+            pill_w = text_width(label, _font(10.5, NSFontWeightMedium)) + 16
+            _pill(label, right, self.HEIGHT / 2, filled=False)
+        spin_w = 0.0
+        if self.switching:
+            spin_w = 16.0
+            start = -90 + 360 * (Motion.phase % 0.8) / 0.8
+            spinner = NSBezierPath.bezierPath()
+            spinner.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise_(
+                (right - pill_w - 10, self.HEIGHT / 2), 5, start, start + 260, False)
+            spinner.setLineWidth_(1.6)
+            spinner.setLineCapStyle_(1)
+            NSColor.controlAccentColor().setStroke()
+            spinner.stroke()
+        figure_w = 32.0
+        figure_x = right - pill_w - spin_w - (8 if label else 0) - figure_w
+        ring_r = 8.0
+        ring_x = figure_x - 6 - ring_r
+        text_x = PAD + size + 9
+        text_w = ring_x - ring_r - 8 - text_x
+        ink = NSColor.secondaryLabelColor() if dim else NSColor.labelColor()
+        draw_text(block.title, text_x, 5, text_w, _font(12.5, NSFontWeightSemibold), ink)
+        draw_text(block.sentence, text_x, 22, text_w, _font(11), text_tone(block.sentence_level))
+        if block.top_percent is not None:
+            grow = eased()
+            _ring(ring_x, self.HEIGHT / 2, ring_r, 3, block.top_percent * grow, block.top_level, dim=dim)
+            draw_text(f"{round(block.top_percent * grow)}%", figure_x, self.HEIGHT / 2 - 7, figure_w,
+                      _font(11, NSFontWeightSemibold, True), ink, NSTextAlignmentRight)
+
+    def mouseUp_(self, event):
+        """Switch without closing the menu: the row shows a spinner, and the
+        menu closes when the switch is done."""
+        item = self.enclosingMenuItem()
+        if self.block.active or item is None or not item.isEnabled() or not item.action():
+            return
+        NSApp.sendAction_to_from_(item.action(), item.target(), item)
+
+
+def hero_card(block: menu_model.Block) -> HeroCard:
+    return HeroCard.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, HeroCard.height_for(block))).setup(block)
+
+
+def other_row(block: menu_model.Block) -> OtherRow:
+    return OtherRow.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, OtherRow.HEIGHT)).setup(block)
+
+
 def compact_row(block: menu_model.Block) -> CompactRow:
     return CompactRow.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, CompactRow.HEIGHT)).setup(block)
 
@@ -721,10 +875,6 @@ class SectionLabel(NSView):
 
     def drawRect_(self, rect):
         draw_text(self.text, PAD, 4, WIDTH - 2 * PAD, _font(11, NSFontWeightSemibold), NSColor.secondaryLabelColor())
-
-
-def card(block: menu_model.Block) -> AccountCard:
-    return AccountCard.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, AccountCard.height_for(block))).setup(block)
 
 
 def header(updated: str, message: str | None) -> HeaderView:

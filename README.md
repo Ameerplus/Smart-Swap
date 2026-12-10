@@ -20,8 +20,10 @@
   <a href="#how-it-works"><b>How it works</b></a>
 </p>
 
+<h3 align="center">Hit your Claude limit mid-task? Smart-Swap keeps you working.</h3>
+
 <p align="center">
-  <img src="docs/images/demo.gif" width="540" alt="An account is almost out at 92%. One click on another account in the Smart-Swap menu, and Claude Code switches to it.">
+  <img src="docs/images/demo-auto.gif" width="720" alt="Work's usage climbs to 90%. A chime sounds, and Smart-Swap moves Claude Code to the Personal account by itself, with no click.">
 </p>
 
 ## Install in one line
@@ -67,6 +69,14 @@ If your shell can't find `smartswap`, run `uv tool update-shell` and open a new 
 <td valign="top"><b>Logins stay private</b><br>Kept in the macOS Keychain, never printed, and sent only to Anthropic.</td>
 </tr>
 </table>
+
+## Or switch yourself, in one click
+
+Click any account in the menu, and Claude Code moves to it. Open Claude Code windows pick up the switch by themselves.
+
+<p align="center">
+  <img src="docs/images/demo.gif" width="720" alt="An account is almost out at 92%. One click on another account in the Smart-Swap menu, and Claude Code switches to it.">
+</p>
 
 ## Three looks
 
@@ -234,7 +244,7 @@ uv run pytest
 uv run smartswap --help
 ```
 
-The tests never touch the real Keychain, the real home folder or the network. `SPEC.md` records how Claude Code behaves and how each fact was measured. The pictures in `docs/images` are drawn with example accounts by `uv run python tools/render_menu.py docs/images`.
+The tests never touch the real Keychain, the real home folder or the network. `SPEC.md` records how Claude Code behaves and how each fact was measured. The pictures and animations in `docs/images` are drawn with example accounts, using the app's own drawing code: `uv run python tools/render_menu.py docs/images` and `uv run python tools/render_readme.py docs/images` (needs ffmpeg).
 
 ## License
 

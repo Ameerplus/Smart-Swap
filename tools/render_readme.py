@@ -41,6 +41,7 @@ from AppKit import (
 from smartswap import menubar, menu_model, menu_views
 from smartswap.forecast import Forecast
 from smartswap.overview import AccountUsage
+from smartswap.sessions import Session
 from smartswap.store import Account
 from smartswap.usage import Usage, Window
 
@@ -117,6 +118,12 @@ def demo_items(active: str, work_five: float = 92, work_week: float = 74, work_r
     return [AccountUsage(a, a.uuid == active, u, forecast=ahead if a.uuid == "a" else None) for a, u in accounts]
 
 
+# Three sessions on the active login: two working, one idle.
+DEMO_SESSIONS = [Session(1, "ttys001", "/Users/you/website", None, "Terminal", 1, "working"),
+                 Session(2, "ttys002", "/Users/you/api", None, "Terminal", 1, "working"),
+                 Session(3, "ttys003", "/Users/you/notes", None, "Terminal", 1, "idle")]
+
+
 def title_for(items) -> tuple[str, str]:
     active = next(i for i in items if i.active)
     return menu_model.title_text(active.usage, NOW), menu_model.icon_level(active.usage, NOW)
@@ -144,7 +151,7 @@ class Frame:
     tags: dict = field(default_factory=dict)
 
 
-W, H = 720.0, 500.0
+W, H = 720.0, 600.0
 BAR_H = 26.0
 CLOCK_W = 74.0
 MENU_X = W - menu_views.WIDTH - 12
@@ -219,7 +226,8 @@ class Scene(NSView):
         if f.caption:
             box_font = F(15, NSFontWeightSemibold)
             box_w = menu_views.text_width(f.caption, box_font) + 32
-            box = NSMakeRect((W - box_w) / 2, H - 50, box_w, 32)
+            # Centred in the space left of the menu, so the menu never covers it.
+            box = NSMakeRect(max(12.0, (W - 352 - box_w) / 2), H - 50, box_w, 32)
             _rgb("#0b0e18", 0.55).setFill()
             NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(box, 16, 16).fill()
             menu_views.draw_text(f.caption, box.origin.x, H - 50 + 7, box_w, box_font, _rgb("#ffffff"), NSTextAlignmentCenter)
@@ -294,8 +302,12 @@ class Line(NSView):
 
 
 def build_menu(f: Frame):
-    blocks = menu_model.blocks(demo_items(f.active, f.work_five, f.work_week, f.work_rate), NOW)
+    items = demo_items(f.active, f.work_five, f.work_week, f.work_rate)
+    blocks = menu_model.blocks(items, NOW, 90, DEMO_SESSIONS)
     rows = [menu_views.header("Updated just now", f.menu_message)]
+    runway = menu_model.runway(items, NOW)
+    if runway is not None:
+        rows.append(menu_views.runway_view(runway))
     owners = [None]
     for block in [b for b in blocks if b.active]:
         rows.append(menu_views.hero_card(block))

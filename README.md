@@ -152,7 +152,7 @@ Optional: turn on **Auto-switch** in the menu, and **Sound alerts** in **Setting
 | Count waiting sessions | on, off (asks first; adds or removes Smart-Swap's hook in `~/.claude/settings.json`) | off |
 | Open at login | on, off | on |
 
-The same settings from the terminal: `smartswap config`, and `smartswap config set <name> <value>` with `menu-style`, `show-name`, `title`, `show-models`, `refresh`, `auto-switch` or `limit`.
+The same settings from the terminal: `smartswap config`, and `smartswap config set <name> <value>` with `menu-style`, `show-ring`, `show-name`, `title`, `show-models`, `refresh`, `auto-switch`, `catch-limits` or `limit`.
 
 ### Sound alerts
 

@@ -434,7 +434,9 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 SETTING_NAMES = {
     "auto-switch": "auto_switch",
+    "catch-limits": "catch_limits",
     "limit": "limit",
+    "show-ring": "show_ring",
     "show-name": "show_name",
     "title": "title_mode",
     "show-models": "show_models",
@@ -451,7 +453,7 @@ def cmd_config(args: argparse.Namespace) -> int:
         if args.key not in SETTING_NAMES or args.value is None:
             raise SettingsError(f"Use `smartswap config set <name> <value>`. Names: {', '.join(SETTING_NAMES)}.")
         field, value = SETTING_NAMES[args.key], args.value.strip().lower()
-        if field in ("auto_switch", "show_name", "show_models"):
+        if field in ("auto_switch", "catch_limits", "show_ring", "show_name", "show_models"):
             if value not in ("on", "off"):
                 raise SettingsError(f"{args.key} is on or off.")
             setattr(settings, field, value == "on")
@@ -473,7 +475,7 @@ def cmd_config(args: argparse.Namespace) -> int:
     for name, field in SETTING_NAMES.items():
         value = getattr(settings, field)
         shown = ("on" if value else "off") if isinstance(value, bool) else value
-        print(f"{name:<12} {shown}")
+        print(f"{name:<13} {shown}")
     return 0
 
 

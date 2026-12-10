@@ -250,10 +250,14 @@ def test_available_moves_only_under_the_limit(two_saved, capsys):
 
 def test_config_show_and_set(capsys):
     code, out, _ = run(capsys, "config")
-    assert "auto-switch  off" in out and "refresh      60" in out
+    assert "auto-switch   off" in out and "refresh       60" in out and "show-ring     on" in out
     run(capsys, "config", "set", "title", "weekly")
     run(capsys, "config", "set", "auto-switch", "on")
-    assert Settings.load().title_mode == "weekly" and Settings.load().auto_switch
+    run(capsys, "config", "set", "show-ring", "off")
+    run(capsys, "config", "set", "catch-limits", "off")
+    settings = Settings.load()
+    assert settings.title_mode == "weekly" and settings.auto_switch
+    assert settings.show_ring is False and settings.catch_limits is False
     code, _, err = run(capsys, "config", "set", "refresh", "7")
     assert code == 1 and "30, 60, 300" in err
 

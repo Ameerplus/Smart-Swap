@@ -191,3 +191,9 @@ def test_capacity_lists_accounts_at_their_limit_soonest_first():
     assert [f.name for f in cap.frees] == ["Client", "Work", "Old"]
     assert cap.text == "Client frees up in 41m · Work in 2h 16m · Old in 10h 0m"
     assert mm.capacity(items[2:3], 90, now) is None
+
+
+def test_short_names_tell_apart_accounts_with_the_same_title():
+    accounts = [Account(1, "a", "sam@team.example", "Team"), Account(2, "b", "kim@team.example", "Team"),
+                Account(3, "c", "me@home.example", "Home")]
+    assert mm.short_names(accounts) == {1: "Team (sam)", 2: "Team (kim)", 3: "Home"}

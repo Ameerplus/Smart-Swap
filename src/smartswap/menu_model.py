@@ -253,11 +253,12 @@ def figures_line(block: Block) -> str:
 
 
 def short_names(accounts) -> dict[int, str]:
-    """A short name per account number, for "Recent switches": the card
-    title, or, when two accounts share one, the name or email before the @."""
+    """A short name per account number, for "Recent switches" and the
+    timeline: the card title, with the email before the @ added when two
+    accounts share a title, for example `Team (sam)`."""
     titles = [display_title(a) for a in accounts]
     return {
-        a.number: t if titles.count(t) == 1 else title_name(a)
+        a.number: t if titles.count(t) == 1 else f"{t} ({title_name(a)})"
         for a, t in zip(accounts, titles)
     }
 

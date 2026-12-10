@@ -78,7 +78,10 @@ from .settings import (
 from .store import AccountStore, display_title
 
 TICK_SECONDS = 60
-
+FRAME_SECONDS = 1 / 60
+FILL_SECONDS = 0.8  # bars and rings fill in this long after the menu opens
+TURN_SECONDS = 0.9  # one full turn of the icon's arrows while switching
+SOUND_TIP = "Choose this sound; it plays once so you can hear it."
 
 ICON_POINTS = 18.0
 # The user's "Fine arrows" symbol, on a 24-unit grid (design/menu-design.html).

@@ -309,3 +309,34 @@ def capacity(items: list[AccountUsage], limit: float, now: datetime) -> Capacity
     frees.sort(key=lambda f: f.minutes)
     parts = [f"{f.name} {'frees up in ' if i == 0 else 'in '}{duration(f.minutes * 60)}" for i, f in enumerate(frees[:3])]
     return Capacity(frees, " · ".join(parts))
+
+
+BUTTONS = ("Switch to best", "Switch to next", "Refresh")
+
+
+def button_hints(items: list[AccountUsage], now: datetime) -> tuple[str, list[str]]:
+    """What the three buttons will do, in plain words: the line shown under
+    them, and one line per button for when the pointer is on it."""
+    names = short_names([item.account for item in items])
+    active_uuid = next((item.account.uuid for item in items if item.active), None)
+    best = choose.best_choice([(i.account, i.usage) for i in items if not i.in_run], now)
+    if best is None:
+        idle = "Usage has not been read yet."
+        best_hint = "Switches to the account with the most room left."
+    elif best.target.uuid == active_uuid:
+        idle = best_hint = "You are on the best account right now."
+    else:
+        name = names[best.target.number]
+        idle = f"Best now: {name}, {best.reason}."
+        best_hint = f"Switches to {name}: {best.reason}."
+    after = choose.next_account([i.account for i in items if not i.in_run], active_uuid)
+    next_hint = (f"Switches to {names[after.number]}, the next account in order." if after
+                 else "There is no other account to switch to.")
+    return idle, [best_hint, next_hint, "Reads every account's usage again now."]
+
+
+def auto_note(on: bool, kept: str) -> str:
+    """The line under the auto-switch toggle."""
+    if kept:
+        return kept
+    return "Moves you before an account runs out" if on else "Off: you switch accounts yourself"

@@ -174,7 +174,7 @@ class Worker:
             except EXPECTED_ERRORS as error:
                 result = {"message": str(error)}
             except Exception as error:  # keep the app alive; never show details that may hold a secret
-                result = {"message": f"Something went wrong ({type(error).__name__}). Click Update to try again."}
+                result = {"message": f"Something went wrong ({type(error).__name__}). Click Refresh to try again."}
             AppHelper.callAfter(self._deliver, result)
 
 
@@ -503,22 +503,26 @@ class Controller(NSObject):
             self.view_item(menu, menu_views.capacity_view(capacity))
             menu.addItem_(NSMenuItem.separatorItem())
         if style == STYLE_COMPACT:
-            for title, action, symbol in (
+            _, hints = menu_model.button_hints(self.items, now)
+            for (title, action, symbol), hint in zip((
                 ("Go to the best account", "switchBest:", "star"),
                 ("Go to the next account", "switchRotate:", "arrow.left.arrow.right"),
                 ("Update usage now", "refresh:", "arrow.clockwise"),
-            ):
+            ), hints):
                 entry = self.item(menu, title, action)
+                entry.setToolTip_(hint)
                 image = NSImage.imageWithSystemSymbolName_accessibilityDescription_(symbol, None)
                 if image is not None:
                     entry.setImage_(image)
         else:
-            buttons = [("Best account", "switchBest:"), ("Next", "switchRotate:"), ("Update", "refresh:")]
-            self.view_item(menu, menu_views.button_row(self, buttons))
+            idle, hints = menu_model.button_hints(self.items, now)
+            buttons = list(zip(menu_model.BUTTONS, ("switchBest:", "switchRotate:", "refresh:")))
+            self.view_item(menu, menu_views.button_row(self, buttons, hints, idle))
         menu.addItem_(NSMenuItem.separatorItem())
         title = f"Auto-switch at {self.settings.limit}%"
         kept = history.kept_text(history.kept_you_working(history.load(), now))
-        self.view_item(menu, menu_views.toggle_row(title, self.settings.auto_switch, self, "toggleAuto:", kept))
+        note = menu_model.auto_note(self.settings.auto_switch, kept)
+        self.view_item(menu, menu_views.toggle_row(title, self.settings.auto_switch, self, "toggleAuto:", note))
         self.build_more(self.submenu(menu, "Accounts"))
         self.build_settings(self.submenu(menu, "Settings"))
         self.item(menu, "Quit Smart-Swap", "quit:", key="q")

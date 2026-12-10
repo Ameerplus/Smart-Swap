@@ -32,6 +32,11 @@ from AppKit import (
     NSParagraphStyleAttributeName,
     NSStringDrawingUsesLineFragmentOrigin,
     NSSwitch,
+    NSTrackingActiveAlways,
+    NSTrackingArea,
+    NSTrackingInVisibleRect,
+    NSTrackingMouseEnteredAndExited,
+    NSTrackingMouseMoved,
     NSTextAlignmentCenter,
     NSTextAlignmentRight,
     NSTextField,
@@ -297,13 +302,20 @@ class HeaderView(NSView):
 
 
 class ButtonRow(NSView):
-    """Best account, Next and Update as pill buttons; the first in the
-    accent colour. A press shows, and a release on the same button acts."""
+    """Pill buttons, the first in the accent colour, and a grey line under
+    them that says what will happen: `idle` when the pointer is elsewhere,
+    the button's own hint while the pointer is on it. A press shows, and a
+    release on the same button acts."""
 
     @objc.python_method
-    def setup(self, target, buttons: list[tuple[str, str]]):
-        self.target, self.buttons, self.pressed = target, buttons, None
+    def setup(self, target, buttons: list[tuple[str, str]], hints: list[str] | None = None, idle: str = ""):
+        self.target, self.buttons, self.pressed, self.hovered = target, buttons, None, None
+        self.hints, self.idle = hints or [], idle
         return self
+
+    @staticmethod
+    def height_for(hints) -> float:
+        return 50.0 if hints else 32.0
 
     @objc.python_method
     def rects(self):
@@ -318,21 +330,34 @@ class ButtonRow(NSView):
     def acceptsFirstMouse_(self, event):
         return True
 
+    def updateTrackingAreas(self):
+        for area in list(self.trackingAreas()):
+            self.removeTrackingArea_(area)
+        options = (NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways
+                   | NSTrackingInVisibleRect)
+        self.addTrackingArea_(NSTrackingArea.alloc().initWithRect_options_owner_userInfo_(
+            self.bounds(), options, self, None))
+        objc.super(ButtonRow, self).updateTrackingAreas()
+
     def drawRect_(self, rect):
         font = _font(11.5, NSFontWeightMedium)
         for index, (box, (title, _)) in enumerate(zip(self.rects(), self.buttons)):
             path = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(box, 7, 7)
-            pressed = self.pressed == index
+            pressed, hovered = self.pressed == index, self.hovered == index
             if index == 0:
                 colour = NSColor.controlAccentColor()
-                (colour.shadowWithLevel_(0.2) if pressed else colour).setFill()
+                (colour.shadowWithLevel_(0.2) if pressed else colour.highlightWithLevel_(0.12) if hovered
+                 else colour).setFill()
                 ink = NSColor.whiteColor()
             else:
-                NSColor.labelColor().colorWithAlphaComponent_(0.16 if pressed else 0.08).setFill()
+                NSColor.labelColor().colorWithAlphaComponent_(0.18 if pressed else 0.13 if hovered else 0.08).setFill()
                 ink = NSColor.labelColor()
             path.fill()
             y = box.origin.y + (box.size.height - _line(font)) / 2
             draw_text(title, box.origin.x, y, box.size.width, font, ink, NSTextAlignmentCenter)
+        if self.hints:
+            hint = self.hints[self.hovered] if self.hovered is not None else self.idle
+            draw_text(hint, PAD, 32, self.bounds().size.width - 2 * PAD, _font(11), NSColor.secondaryLabelColor())
 
     @objc.python_method
     def hit(self, event):
@@ -341,6 +366,21 @@ class ButtonRow(NSView):
             if box.origin.x <= point.x <= box.origin.x + box.size.width and box.origin.y <= point.y <= box.origin.y + box.size.height:
                 return index
         return None
+
+    @objc.python_method
+    def hover(self, index):
+        if index != self.hovered:
+            self.hovered = index
+            self.setNeedsDisplay_(True)
+
+    def mouseMoved_(self, event):
+        self.hover(self.hit(event))
+
+    def mouseEntered_(self, event):
+        self.hover(self.hit(event))
+
+    def mouseExited_(self, event):
+        self.hover(None)
 
     def mouseDown_(self, event):
         self.pressed = self.hit(event)
@@ -690,8 +730,9 @@ def header(updated: str, message: str | None) -> HeaderView:
     return HeaderView.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, HeaderView.height_for(message))).setup(updated, message)
 
 
-def button_row(target, buttons) -> ButtonRow:
-    return ButtonRow.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, 32)).setup(target, buttons)
+def button_row(target, buttons, hints=None, idle="") -> ButtonRow:
+    frame = NSMakeRect(0, 0, WIDTH, ButtonRow.height_for(hints))
+    return ButtonRow.alloc().initWithFrame_(frame).setup(target, buttons, hints, idle)
 
 
 def toggle_row(title: str, on: bool, target, action: str, note: str = "") -> ToggleRow:

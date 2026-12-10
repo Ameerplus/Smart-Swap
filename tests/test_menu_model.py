@@ -197,3 +197,21 @@ def test_short_names_tell_apart_accounts_with_the_same_title():
     accounts = [Account(1, "a", "sam@team.example", "Team"), Account(2, "b", "kim@team.example", "Team"),
                 Account(3, "c", "me@home.example", "Home")]
     assert mm.short_names(accounts) == {1: "Team (sam)", 2: "Team (kim)", 3: "Home"}
+
+
+def test_button_hints_say_what_each_button_does():
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+    later = now + timedelta(hours=3)
+
+    def usage(p):
+        return Usage([Window("5-hour", p, later)])
+
+    work, home = Account(1, "a", "a@x.example", "Work"), Account(2, "b", "b@x.example", "Home")
+    idle, hints = mm.button_hints([AccountUsage(work, True, usage(94)), AccountUsage(home, False, usage(5))], now)
+    assert idle == "Best now: Home, most room left."
+    assert hints == ["Switches to Home: most room left.", "Switches to Home, the next account in order.",
+                     "Reads every account's usage again now."]
+    idle, _ = mm.button_hints([AccountUsage(work, True, usage(5)), AccountUsage(home, False, usage(50))], now)
+    assert idle == "You are on the best account right now."
+    assert mm.auto_note(False, "") == "Off: you switch accounts yourself"
+    assert mm.auto_note(True, "Kept you working once this week") == "Kept you working once this week"

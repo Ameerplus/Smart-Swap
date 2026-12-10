@@ -126,7 +126,7 @@ def five(percent, minutes, weekly=10):
 def test_use_it_or_lose_it():
     # B has less room, but its 5-hour room is gone in 20 minutes if unused.
     choice = choose.best_choice([(A, five(5, 200)), (B, five(60, 20))], NOW)
-    assert choice.target is B and choice.reason == "use its room before it resets in ~20 min"
+    assert choice.target is B and choice.reason == "use it before it resets in ~20 min"
     # Not when too little is left, the reset is far off, or the weekly figure is high.
     assert choose.best_account([(A, five(5, 200)), (B, five(85, 20))], NOW) is A
     assert choose.best_account([(A, five(5, 200)), (B, five(60, 60))], NOW) is A

@@ -54,7 +54,7 @@ def best_choice(candidates: Sequence[Candidate], now: datetime) -> Decision | No
     soon = [(m, a.number, a) for a, u in tier if (m := use_it_minutes(u, now)) is not None]
     if soon:
         minutes, _, account = min(soon)
-        return Decision(account, f"use its room before it resets in ~{short_minutes(minutes)}")
+        return Decision(account, f"use it before it resets in ~{short_minutes(minutes)}")
     account = min(tier, key=lambda pair: (pair[1].highest(now), pair[0].number))[0]
     return Decision(account, "most room left")
 

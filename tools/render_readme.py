@@ -314,7 +314,8 @@ def build_menu(f: Frame):
     rows = [menu_views.header("Updated just now", f.menu_message)]
     rows += [menu_views.card(b) for b in blocks]
     rows.append(Line.alloc().initWithFrame_(NSMakeRect(0, 0, menu_views.WIDTH, 9)))
-    rows.append(menu_views.button_row(None, [("Best account", ""), ("Next", ""), ("Update", "")]))
+    idle, hints = menu_model.button_hints(demo_items(f.active, f.work_five, f.work_week, f.work_rate), NOW)
+    rows.append(menu_views.button_row(None, [(b, "") for b in menu_model.BUTTONS], hints, idle))
     rows.append(Line.alloc().initWithFrame_(NSMakeRect(0, 0, menu_views.WIDTH, 9)))
     rows.append(menu_views.toggle_row("Auto-switch at 90%", f.auto_on, None, None))
     height = sum(v.frame().size.height for v in rows) + 12

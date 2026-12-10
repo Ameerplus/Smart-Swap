@@ -77,7 +77,7 @@ If your shell can't find `smartswap`, run `uv tool update-shell` and open a new 
 - **Knows when you'll run out.** It measures how fast you're using an account and says *5-hour runs out in ~32 min at this pace*: orange, or red under half an hour.
 - **Moves before the limit.** Auto-switch moves you when your pace says the limit is about 10 minutes away, not only once it's reached.
 - **Catches a limit the moment it happens.** When Claude Code says *You've hit your session limit*, Smart-Swap switches within seconds and tells you to type `continue`. With auto-switch off, it tells you which account has room instead.
-- **Uses room before it's lost.** When another account's 5-hour window resets soon with room left, **Best account** picks it first, and its card says *Use it first*.
+- **Uses room before it's lost.** When another account's 5-hour window resets soon with room left, **Switch to best** picks it first, and its card says *Use it first*.
 - **Shows when accounts free up.** When an account is at its limit, a timeline shows when each one can be used again.
 - **Explains itself.** Every switch says why, for example *Switched to Personal: Work's 5-hour reached 91%*. **Recent switches** lists the reasons, and the auto-switch row counts how many times Smart-Swap kept you working this week.
 - **Lives in Claude Code's status line too.** See [below](#in-claude-codes-status-line).
@@ -125,10 +125,11 @@ Optional: turn on **Auto-switch** in the menu, and **Sound alerts** in **Setting
 | **Account cards** | One per account: name, email and plan, the **Active** badge or **Switch**, and a bar per usage window with its percentage and reset time. Click a card to switch to that account. Cards also show **Disabled** or **In a terminal** when that applies. |
 | **Under each account** | *5-hour runs out in ~32 min at this pace* (orange, red under 30 minutes) when it would run out before it resets. *Use it first* (green) when its 5-hour room resets within 45 minutes with at least 20% left. |
 | **Frees up timeline** | Shown when an account is at its limit: when each one can be used again, on a track of the next 5 hours. |
-| **Best account** | Switch to the enabled account with the highest priority; within it, an account whose room would soon go unused, then the one with the most room left. |
-| **Next** | Switch to the next enabled account. |
-| **Update** | Read every account's usage now. |
-| **Auto-switch at 90%** | On or off. While on, Smart-Swap switches away from the active account when it reaches its limit, or when your pace says it will within about 10 minutes, or as soon as Claude Code reports a limit. The line under it counts the times it kept you working this week. |
+| **Switch to best** | Switch to the enabled account with the highest priority; within it, an account whose room would soon go unused, then the one with the most room left. |
+| **Switch to next** | Switch to the next enabled account. |
+| **Refresh** | Read every account's usage now. |
+| *Line under the buttons* | Says what will happen, for example *Best now: Personal, most room left.* Point at a button to see what it does. |
+| **Auto-switch at 90%** | On or off. While on, Smart-Swap switches away from the active account when it reaches its limit, or when your pace says it will within about 10 minutes, or as soon as Claude Code reports a limit. The line under it says what it does, and counts the times it kept you working this week. |
 | **Accounts ›** | **Next account with room** · **Sign in with another account…** · **Use Claude Code's current account** · **Paste a setup token…** · **Skip when switching ›** · **Forget an account ›** (asks first) · **Save the current login again** · **Recent switches ›** (each with its reason, for example `14:26  Work → Personal · 5-hour reached 91%`) |
 | **Settings ›** | See [Settings](#settings). |
 | **Quit Smart-Swap** | ⌘Q. |
@@ -259,7 +260,7 @@ uv tool uninstall smartswap
 |---|---|
 | No ⇄ icon in the menu bar | Run `smartswap menubar status`, then `smartswap menubar start`. On a Mac with a notch, a long title can hide behind the notch: turn off **Menu bar shows › Account name** or pick fewer figures there. |
 | `smartswap: command not found` | Run `uv tool update-shell`, then open a new Terminal window. |
-| "Login expired. It is renewed on its own" | Wait a minute and click **Update**. |
+| "Login expired. It is renewed on its own" | Wait a minute and click **Refresh**. |
 | "This login has ended" | Sign in again: **Accounts › Sign in with another account…**, with that account. |
 | "Claude Code is not signed in" | Run `claude`, sign in once; Smart-Swap adds the account by itself. |
 | "in use by `smartswap run`" | Close the terminal that runs that account first. |

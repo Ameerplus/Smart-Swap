@@ -8,7 +8,7 @@ the account it is using.
 
 import shutil
 
-from . import app_bundle, login_item, paths, runas, store
+from . import app_bundle, claude_hooks, login_item, paths, runas, store
 from .claude_login import service_for
 from .keychain import Keychain
 from .store import AccountStore
@@ -28,6 +28,9 @@ def purge(keychain: Keychain) -> list[str]:
         if holder is not None:
             keychain.delete(service, holder)
     done.append(f"removed {len(accounts)} saved login(s)")
+    if claude_hooks.is_installed():  # else Claude Code would keep calling a removed command
+        claude_hooks.remove()
+        done.append("removed Smart-Swap's hook from Claude Code's settings")
     if login_item.is_on():
         login_item.stop_now()
         login_item.turn_off()

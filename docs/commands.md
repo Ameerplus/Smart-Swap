@@ -89,6 +89,6 @@ Your Claude Code settings, skills, plugins and history are shared with these ter
 | `smartswap menubar start` | Start the menu bar app now and at every login, and add Smart-Swap to Applications. Also restarts it after an update. |
 | `smartswap menubar stop` / `smartswap menubar status` | Stop it (and stop starting it at login), or say whether it runs. |
 | `smartswap config [set <name> <value>]` | Show the settings, or change one. |
-| `smartswap purge [--yes]` | Remove all Smart-Swap data from this Mac. Asks first. Claude Code stays signed in to the account it uses. |
+| `smartswap purge [--yes]` | Remove all Smart-Swap data from this Mac, and Smart-Swap's hook from Claude Code's settings if it was turned on. Asks first. Claude Code stays signed in to the account it uses. |
 
 [← Back to the README](../README.md)

@@ -28,3 +28,12 @@ def test_install_creates_the_file_when_there_is_none():
     assert claude_hooks.is_installed()
     claude_hooks.remove()
     assert json.loads(claude_hooks.settings_file().read_text()) == {}
+
+
+def test_purge_takes_the_hook_out(kc):
+    from smartswap import purge
+
+    claude_hooks.install()
+    done = purge.purge(kc)
+    assert not claude_hooks.is_installed()
+    assert "removed Smart-Swap's hook from Claude Code's settings" in done

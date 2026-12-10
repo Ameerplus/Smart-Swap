@@ -59,7 +59,7 @@ If your shell can't find `smartswap`, run `uv tool update-shell` and open a new 
 
 <table>
 <tr>
-<td width="33%" valign="top"><b>Every account at a glance</b><br>5-hour, weekly and per-model usage for each account, in green, orange and red, with the time until each resets.</td>
+<td width="33%" valign="top"><b>Every account at a glance</b><br>5-hour, weekly and per-model usage for each account, in green, orange and red, with one plain sentence and the time until each resets.</td>
 <td width="33%" valign="top"><b>Switch in one click</b><br>Click an account and Claude Code moves to it. Open windows pick it up by themselves, with no restart.</td>
 <td width="33%" valign="top"><b>Never hit a limit mid-task</b><br>Smart-Swap sees the limit coming at your current pace and moves you before it arrives.</td>
 </tr>
@@ -72,13 +72,15 @@ If your shell can't find `smartswap`, run `uv tool update-shell` and open a new 
 
 ## It thinks ahead
 
-<img src="docs/images/menu-cards-light.png" width="330" align="right" alt="The Cards menu: Work runs out in about 32 minutes at this pace, Personal should be used first because its room resets in 24 minutes, and a timeline shows Client frees up in 41 minutes.">
+<img src="docs/images/menu-cards-light.png" width="330" align="right" alt="The Cards menu: all three accounts will last until the weekly reset; Work, the active account, is out in about 32 minutes at this pace with 2 sessions working, 1 waiting and 1 idle; Personal should be used first; Client frees up in 41 minutes.">
 
-- **Knows when you'll run out.** It measures how fast you're using an account and says *5-hour runs out in ~32 min at this pace*: orange, or red under half an hour.
+- **Knows when you'll run out.** It measures how fast you're using an account and says *At this pace, out in ~32 min*: orange, or red under half an hour.
+- **Adds up all your accounts.** One line says whether they'll last until the weekly reset at this week's pace: *You will make it to the reset, Sat 5pm*, or *Runs out Fri 9pm, before the reset*.
 - **Moves before the limit.** Auto-switch moves you when your pace says the limit is about 10 minutes away, not only once it's reached.
 - **Catches a limit the moment it happens.** When Claude Code says *You've hit your session limit*, Smart-Swap switches within seconds and tells you to type `continue`. With auto-switch off, it tells you which account has room instead.
 - **Uses room before it's lost.** When another account's 5-hour window resets soon with room left, **Switch to best** picks it first, and its card says *Use it first*.
 - **Shows when accounts free up.** When an account is at its limit, a timeline shows when each one can be used again.
+- **Counts your Claude Code sessions.** Small pills in each account's card: *3 working · 1 waiting · 10 idle*, so you know what a switch affects.
 - **Explains itself.** Every switch says why, for example *Switched to Personal: Work's 5-hour reached 91%*. **Recent switches** lists the reasons, and the auto-switch row counts how many times Smart-Swap kept you working this week.
 - **Lives in Claude Code's status line too.** See [below](#in-claude-codes-status-line).
 
@@ -107,7 +109,7 @@ All three fill in as the menu opens, and a clicked account shows a spinner until
 
 1. **Look for the ⇄ icon** in your menu bar. The account Claude Code is using now is added by itself within a few seconds.
 2. **Add your other accounts:** click the icon › **Accounts › Sign in with another account…**. Your browser opens; sign in with the other account. The account you're using stays as it is.
-3. **Switch** by clicking an account's card.
+3. **Switch** by clicking an account.
 
 Optional: turn on **Auto-switch** in the menu, and **Sound alerts** in **Settings**.
 
@@ -117,13 +119,13 @@ Optional: turn on **Auto-switch** in the menu, and **Sound alerts** in **Setting
 
 ## The menu bar app
 
-**The title** shows the ⇄ icon inside a ring that fills with the active account's highest figure (green, orange, red), then the active account's figures, for example `20% · 18% · Fable 6%`: the 5-hour window, the weekly window, and each per-model window. **The icon's colour** follows the highest of them: plain under 70%, orange from 70%, red from 90%.
+**The title** shows the ⇄ icon inside a ring, then the active account's figures, for example `20% · 18% · Fable 6%`: the 5-hour window, the weekly window, and each per-model window. **The ring** fills with the highest of them: green under 70%, orange from 70%, red from 90%. A small orange dot means a Claude Code session is waiting for you. The arrows turn while Smart-Swap switches.
 
 **The menu**, from top to bottom. Rest the pointer on any option to see what it does.
 
 | Part | What it does |
 |---|---|
-| **Claude accounts** · Updated … | When usage was last read. Status messages appear here, for example "Switched to account 2". |
+| **Claude accounts** · Updated … | When usage was last read. Status messages appear here, for example *Switched to Personal: most room left.* |
 | **This week, all accounts** | Every account's weekly room added up against this week's pace: *You will make it to the reset, Sat 5pm*, or *Runs out Fri 9pm, before the reset*. A bar shows each account's room in its colour, with a mark at what the rest of the week needs. |
 | **The active account** | A large ring with its highest figure, one plain sentence (*Plenty of room*, *Getting low*, *Almost out*, or *At this pace, out in ~32 min*), when it resets, a thin line of the last 5 hours, and a bar per usage window. From 85% its outline glows, orange, then red from 90%. Bars, rings and numbers fill in as the menu opens. |
 | **Sessions** | Small pills in an account's card: how many Claude Code sessions are *working*, *waiting* for you, or *idle* on it. *Waiting* needs **Settings › Count waiting sessions**, which asks before adding a small hook to Claude Code's settings. |
@@ -143,7 +145,7 @@ Optional: turn on **Auto-switch** in the menu, and **Sound alerts** in **Setting
 | Setting | Choices | Default |
 |---|---|---|
 | Menu style › | Cards, Compact, Rings | Cards |
-| Menu bar shows › | Account name (on/off) · No figures, 5-hour only, Weekly only, 5-hour and weekly · Model figures (on/off) | 5-hour and weekly, with model figures |
+| Menu bar shows › | Usage ring (on/off) · Account name (on/off) · No figures, 5-hour only, Weekly only, 5-hour and weekly · Model figures (on/off) | Usage ring, 5-hour and weekly, with model figures |
 | Read usage every › | 30 seconds, 1 minute, 5 minutes | 1 minute |
 | Auto-switch › | On (on/off) · At 80%, 90%, 95%, 98% · Also when Claude Code hits a limit (on/off) | off, at 90%, limits caught |
 | Sound alerts › | See [Sound alerts](#sound-alerts) | off |
@@ -158,7 +160,7 @@ Turn them on in **Settings › Sound alerts › Sound alerts on**. They are off 
 
 | Option | Choices |
 |---|---|
-| **When** | Usage reaches a level · Auto-switch moves to another account · An account can be used again · A login has ended · Every account is at its limit |
+| **When** | Usage reaches a level · Auto-switch moves to another account · An account can be used again · A login has ended · Every account is at its limit · A session is waiting for you |
 | **Levels** | Any of 50%, 70%, 80%, 90%, 95% (default 70% and 90%). Each level sounds once per usage window. |
 | **Sound** | Smart-Swap's own chimes (Chime, Soft, Alert) · your Mac's sounds (Glass, Ping, Purr and others) · **Speak the message** (says the alert out loud) · **Choose a file…** (any .aiff, .wav, .mp3 or .m4a) |
 | **Volume** | 25%, 50%, 75%, 100% |
@@ -249,7 +251,7 @@ smartswap purge
 uv tool uninstall smartswap
 ```
 
-`purge` removes saved logins, settings, the menu bar app and its login item. Claude Code stays signed in to the account it uses.
+`purge` removes saved logins, settings, the menu bar app, its login item, and Smart-Swap's hook in Claude Code's settings if you turned it on. Claude Code stays signed in to the account it uses.
 
 ---
 

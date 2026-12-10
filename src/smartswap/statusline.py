@@ -2,14 +2,17 @@
 `⇄ Work  5h 72% · Week 38% · out in ~25 min`.
 
 Claude Code runs the status line command often, so this reads only what the
-menu bar app already saved: no Keychain, no network. Figures older than 15
+menu bar app already saved: no Keychain, no network. In a `smartswap run`
+terminal it shows that terminal's account. Figures older than 15
 minutes say how old they are.
 """
 
+import os
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
-from . import menu_model, overview, usage_cache, usage_history
+from . import menu_model, overview, runas, usage_cache, usage_history
 from .display_time import duration
 from .forecast import forecast, short_text, urgent
 from .store import AccountStore, display_title
@@ -24,10 +27,23 @@ def _paint(text: str, code: str, colour: bool) -> str:
     return f"\033[{code}m{text}\033[0m" if colour else text
 
 
+def _account():
+    """The account this Claude Code uses: in a `smartswap run` terminal, the
+    one whose folder is CLAUDE_CONFIG_DIR; otherwise the active one."""
+    accounts = AccountStore.load()
+    folder = os.environ.get("CLAUDE_CONFIG_DIR")
+    if folder:
+        here = Path(folder).expanduser().resolve()
+        for account in accounts.accounts:
+            if runas.folder_for(account.uuid).resolve() == here:
+                return account
+    uuid = overview.active_uuid()
+    return accounts.by_uuid(uuid) if uuid else None
+
+
 def line(colour: bool = True, now: datetime | None = None) -> str:
     now = now or datetime.now(timezone.utc)
-    uuid = overview.active_uuid()
-    account = AccountStore.load().by_uuid(uuid) if uuid else None
+    account = _account()
     if account is None:
         return ""
     entry = usage_cache.get(account.uuid)

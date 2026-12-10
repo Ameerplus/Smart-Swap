@@ -3,8 +3,8 @@ no network; the readings come from `usage_history`.
 
 The pace of a window is measured over its recent readings (up to the last 45
 minutes) within the same window, so a reset never looks like negative use.
-A window that barely moves (under 3% an hour) has no forecast: it is not
-running out. A forecast matters only when the window would run out before it
+A window that barely moves (under 3% an hour), or has not risen for 12
+minutes, has no forecast: it is not running out. A forecast matters only when the window would run out before it
 resets.
 """
 
@@ -17,6 +17,7 @@ from .usage import Usage
 LOOKBACK_SECONDS = 45 * 60
 MIN_SPAN_SECONDS = 5 * 60
 MIN_RATE = 3.0 / 60  # percent per minute: 3% an hour
+IDLE_SECONDS = 12 * 60  # a window that has not risen for this long is not in use
 URGENT_MINUTES = 30
 
 Reading = tuple[float, dict[str, tuple[float, datetime | None]]]
@@ -52,6 +53,10 @@ def pace(readings: Sequence[Reading], label: str, now: datetime) -> float | None
     window = [(t, w[label][0]) for t, w in readings
               if label in w and w[label][1] == reset and now_t - t <= LOOKBACK_SECONDS]
     if len(window) < 2:
+        return None
+    # Not in use any more (for example just switched away from): no pace.
+    last_rise = max((t for (t, p), (_, before) in zip(window[1:], window) if p > before), default=None)
+    if last_rise is None or now_t - last_rise > IDLE_SECONDS:
         return None
     (t0, p0), (t1, p1) = window[0], window[-1]
     if t1 - t0 < MIN_SPAN_SECONDS:

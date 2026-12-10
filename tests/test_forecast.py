@@ -62,3 +62,12 @@ def test_history_keeps_recent_readings_only():
     assert len(got) == 2 and got[-1][1]["5-hour"] == (10.0, RESET)
     usage_history.forget("u")
     assert usage_history.readings("u") == []
+
+
+def test_no_pace_once_the_account_is_no_longer_used():
+    # Climbed fast, then flat for 15 minutes (switched away): no forecast.
+    r = readings([(40, 50), (30, 60), (20, 70), (15, 75), (10, 75), (5, 75), (0, 75)])
+    assert forecast.pace(r, "5-hour", NOW) is None
+    # Still rising recently: a pace.
+    r = readings([(40, 50), (30, 60), (20, 70), (8, 75), (0, 75)])
+    assert forecast.pace(r, "5-hour", NOW) is not None

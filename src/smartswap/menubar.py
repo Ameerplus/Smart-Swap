@@ -377,7 +377,7 @@ class Controller(NSObject):
             finally:
                 AppHelper.callAfter(self.caught)
 
-        self.run_job(job, "Claude Code hit a limit. Switching…")
+        self.run_job(job, "Claude Code hit a limit. Checking the other accounts…")
 
     @objc.python_method
     def caught(self):

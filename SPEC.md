@@ -36,12 +36,13 @@ Later versions (not now): per-terminal sessions as a chosen account, folder-to-a
 | `smartswap save [name]` | Save the account Claude Code is signed in to |
 | `smartswap use <number or name>` | Switch to that account |
 | `smartswap next` | Switch to the next saved account |
-| `smartswap best` | Switch to the account with the most room left |
+| `smartswap best` | Switch to the best account: highest priority, then room that would soon go unused, then the most room left |
 | `smartswap name <number> <name>` | Give an account a short name |
 | `smartswap forget <number or name>` | Remove a saved account (asks first) |
 | `smartswap auto on / off / status` | Turn auto-switch on or off, or show it |
 | `smartswap limit <percent>` | Set the auto-switch limit |
 | `smartswap menubar start / stop / status` | Run the menu bar app, now and at login |
+| `smartswap statusline [--plain]` | One line for Claude Code's status line, from saved figures only |
 
 Messages are short and plain. Errors say what happened and what to do next.
 

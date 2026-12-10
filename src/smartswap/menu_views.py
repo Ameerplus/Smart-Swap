@@ -371,6 +371,7 @@ class ButtonRow(NSView):
     def hover(self, index):
         if index != self.hovered:
             self.hovered = index
+            self.setToolTip_(self.hints[index] if index is not None and self.hints else None)
             self.setNeedsDisplay_(True)
 
     def mouseMoved_(self, event):

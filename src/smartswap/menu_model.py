@@ -340,3 +340,65 @@ def auto_note(on: bool, kept: str) -> str:
     if kept:
         return kept
     return "Moves you before an account runs out" if on else "Off: you switch accounts yourself"
+
+
+# Tooltips: what each option does, in plain words. Keyed by the item's title.
+TIPS = {
+    "Accounts": "Add, skip or forget accounts, and see recent switches.",
+    "Settings": "How the menu looks, what the menu bar shows, auto-switch and sound alerts.",
+    "Quit Smart-Swap": "Close Smart-Swap. Claude Code stays on the account it is using.",
+    # Accounts ›
+    "Next account with room": "Switch to the next account that is still under its limit.",
+    "Sign in with another account…": "Opens your browser to sign in. The new account is saved; you stay on the current one.",
+    "Use Claude Code's current account": "Save the account Claude Code is signed in to right now.",
+    "Paste a setup token…": "Add an account from a token made with `claude setup-token`. Opens Terminal.",
+    "Skip when switching": "Ticked accounts are never switched to, by you or by auto-switch.",
+    "Forget an account": "Delete everything Smart-Swap kept for an account. Asks first.",
+    "Save the current login again": "Store a fresh copy of the current login, for example after signing in again.",
+    "Recent switches": "The last switches, newest first, and why each happened.",
+    # Settings ›
+    "Menu style": "How accounts look in this menu: cards, slim rows or rings.",
+    "Cards": "A card per account with a bar for each usage window.",
+    "Compact": "One slim row per account, like the Wi-Fi menu.",
+    "Rings": "Large rings for the active account, small rings for the others.",
+    "Menu bar shows": "What appears next to the ⇄ icon at the top of the screen.",
+    "Account name": "Show the active account's name next to the icon.",
+    "No figures": "Show only the icon.",
+    "5-hour only": "Show the 5-hour usage figure.",
+    "Weekly only": "Show the weekly usage figure.",
+    "5-hour and weekly": "Show both usage figures.",
+    "Model figures": "Also show per-model figures, for example Fable 14%.",
+    "Read usage every": "How often the active account's usage is read. Other accounts: every 5 minutes.",
+    "Auto-switch": "When Smart-Swap moves Claude Code to another account by itself.",
+    "On": "Turn auto-switch on or off.",
+    "Also when Claude Code hits a limit": (
+        "Switch within seconds when Claude Code says a limit was hit. With auto-switch off, it only tells you."
+    ),
+    "Sound alerts": "Play a sound, or speak, when something happens.",
+    "Open at login": "Start Smart-Swap when you log in to your Mac.",
+    # Sound alerts ›
+    "Sound alerts on": "Turn all sound alerts on or off.",
+    "When": "Which events make a sound.",
+    "Levels": "Usage levels that make a sound, once per usage window.",
+    "Sound": "The sound to play.",
+    "Speak the message": "Say the alert out loud instead of playing a sound.",
+    "Choose a file…": "Use your own sound file.",
+    "Volume": "How loud alerts are.",
+    "Which accounts": "Alerts for the active account only, or for every account.",
+    "Active account only": "Alerts only for the account Claude Code is using.",
+    "All accounts": "Alerts for every saved account.",
+    "Quiet hours": "No sounds during these hours.",
+    "Play a test alert": "Play the chosen sound now.",
+}
+CARD_TIP = "Click to switch Claude Code to this account."
+ACTIVE_CARD_TIP = "Claude Code is using this account."
+TIMELINE_TIP = "When accounts at their limit can be used again, over the next 5 hours."
+
+
+def auto_tip(limit: int) -> str:
+    return (f"Moves Claude Code to another account by itself when this one reaches {limit}%, "
+            "or when your pace says it will within about 10 minutes.")
+
+
+def limit_tip(percent: int) -> str:
+    return f"Auto-switch moves you when an account reaches {percent}%."

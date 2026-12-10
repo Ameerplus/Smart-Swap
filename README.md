@@ -117,7 +117,7 @@ Optional: turn on **Auto-switch** in the menu, and **Sound alerts** in **Setting
 
 **The title** shows the ⇄ icon and the active account's figures, for example `20% · 18% · Fable 6%`: the 5-hour window, the weekly window, and each per-model window. **The icon's colour** follows the highest of them: plain under 70%, orange from 70%, red from 90%.
 
-**The menu**, from top to bottom:
+**The menu**, from top to bottom. Rest the pointer on any option to see what it does.
 
 | Part | What it does |
 |---|---|

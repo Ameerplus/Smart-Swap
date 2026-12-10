@@ -215,3 +215,9 @@ def test_button_hints_say_what_each_button_does():
     assert idle == "You are on the best account right now."
     assert mm.auto_note(False, "") == "Off: you switch accounts yourself"
     assert mm.auto_note(True, "Kept you working once this week") == "Kept you working once this week"
+
+
+def test_tooltips_are_short_plain_sentences():
+    tips = [*mm.TIPS.values(), mm.CARD_TIP, mm.ACTIVE_CARD_TIP, mm.TIMELINE_TIP, mm.auto_tip(90), mm.limit_tip(95)]
+    for tip in tips:
+        assert tip.endswith(".") and len(tip) <= 130, tip

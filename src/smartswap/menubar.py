@@ -75,6 +75,7 @@ from .settings import (
 from .store import AccountStore, display_title
 
 TICK_SECONDS = 60
+SOUND_TIP = "Choose this sound; it plays once so you can hear it."
 
 ICON_POINTS = 18.0
 # The user's "Fine arrows" symbol, on a 24-unit grid (design/menu-design.html).
@@ -433,8 +434,13 @@ class Controller(NSObject):
     # The menu.
 
     @objc.python_method
-    def item(self, menu, title, action=None, represented=None, key="", state=None, enabled=None):
+    def item(self, menu, title, action=None, represented=None, key="", state=None, enabled=None, tip=None):
+        """A menu item. Its tooltip is `tip`, else the one menu_model.TIPS has
+        for its title."""
         entry = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("", action, key)
+        tip = tip or (menu_model.TIPS.get(title) if isinstance(title, str) else None)
+        if tip:
+            entry.setToolTip_(tip)
         if isinstance(title, str):
             entry.setTitle_(title)
         else:
@@ -450,7 +456,7 @@ class Controller(NSObject):
         return entry
 
     @objc.python_method
-    def submenu(self, menu, title) -> NSMenu:
+    def submenu(self, menu, title) -> NSMenu:  # its tooltip comes from menu_model.TIPS
         child = NSMenu.alloc().init()
         child.setAutoenablesItems_(False)
         parent = self.item(menu, title, enabled=True)
@@ -458,8 +464,10 @@ class Controller(NSObject):
         return child
 
     @objc.python_method
-    def view_item(self, menu, view, action=None, represented=None):
+    def view_item(self, menu, view, action=None, represented=None, tip=None):
         entry = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("", action, "")
+        if tip:
+            view.setToolTip_(tip)
         entry.setView_(view)
         if action:
             entry.setTarget_(self)
@@ -484,23 +492,26 @@ class Controller(NSObject):
             active = [b for b in blocks if b.active]
             others = [b for b in blocks if not b.active]
             for block in active:
-                self.view_item(menu, menu_views.rings_active(block))
+                self.view_item(menu, menu_views.rings_active(block), tip=menu_model.ACTIVE_CARD_TIP)
             if others:
                 self.view_item(menu, menu_views.section_label("Other accounts" if active else "Accounts"))
             for block in others:
-                self.view_item(menu, menu_views.rings_row(block), "chooseAccount:", block.uuid)
+                self.view_item(menu, menu_views.rings_row(block), "chooseAccount:", block.uuid,
+                               tip=menu_model.ACTIVE_CARD_TIP if block.active else menu_model.CARD_TIP)
         elif style == STYLE_COMPACT:
             for block in blocks:
-                self.view_item(menu, menu_views.compact_row(block), "chooseAccount:", block.uuid)
+                self.view_item(menu, menu_views.compact_row(block), "chooseAccount:", block.uuid,
+                               tip=menu_model.ACTIVE_CARD_TIP if block.active else menu_model.CARD_TIP)
         else:
             for block in blocks:
-                self.view_item(menu, menu_views.card(block), "chooseAccount:", block.uuid)
+                self.view_item(menu, menu_views.card(block), "chooseAccount:", block.uuid,
+                               tip=menu_model.ACTIVE_CARD_TIP if block.active else menu_model.CARD_TIP)
         if not self.items and self.updated_at is not None:
             self.item(menu, grey_title("No saved accounts yet. Use Accounts › Sign in with another account…"))
         menu.addItem_(NSMenuItem.separatorItem())
         capacity = menu_model.capacity(self.items, self.settings.limit, now)
         if capacity is not None:
-            self.view_item(menu, menu_views.capacity_view(capacity))
+            self.view_item(menu, menu_views.capacity_view(capacity), tip=menu_model.TIMELINE_TIP)
             menu.addItem_(NSMenuItem.separatorItem())
         if style == STYLE_COMPACT:
             _, hints = menu_model.button_hints(self.items, now)
@@ -522,7 +533,8 @@ class Controller(NSObject):
         title = f"Auto-switch at {self.settings.limit}%"
         kept = history.kept_text(history.kept_you_working(history.load(), now))
         note = menu_model.auto_note(self.settings.auto_switch, kept)
-        self.view_item(menu, menu_views.toggle_row(title, self.settings.auto_switch, self, "toggleAuto:", note))
+        self.view_item(menu, menu_views.toggle_row(title, self.settings.auto_switch, self, "toggleAuto:", note),
+                       tip=menu_model.auto_tip(self.settings.limit))
         self.build_more(self.submenu(menu, "Accounts"))
         self.build_settings(self.submenu(menu, "Settings"))
         self.item(menu, "Quit Smart-Swap", "quit:", key="q")
@@ -541,8 +553,10 @@ class Controller(NSObject):
         forget = self.submenu(more, "Forget an account")
         for account in accounts:
             label = f"{account.number}  {account.email or account.name}"
-            self.item(skip, label, "toggleAccount:", account.uuid, state=account.disabled)
-            self.item(forget, label + "…", "removeAccount:", account.uuid)
+            self.item(skip, label, "toggleAccount:", account.uuid, state=account.disabled,
+                      tip="Ticked: never switched to. Click to change.")
+            self.item(forget, label + "…", "removeAccount:", account.uuid,
+                      tip="Delete everything Smart-Swap kept for this account. Asks first.")
         if not accounts:
             self.item(skip, "No saved accounts")
             self.item(forget, "No saved accounts")
@@ -575,13 +589,14 @@ class Controller(NSObject):
         self.item(bar, "Model figures", "toggleShowModels:", state=s.show_models)
         every = self.submenu(menu, "Read usage every")
         for seconds in REFRESH_CHOICES:
-            self.item(every, REFRESH_NAMES[seconds], "setRefresh:", seconds, state=s.refresh_seconds == seconds)
+            self.item(every, REFRESH_NAMES[seconds], "setRefresh:", seconds, state=s.refresh_seconds == seconds,
+                      tip=f"Read the active account's usage every {REFRESH_NAMES[seconds]}.")
         menu.addItem_(NSMenuItem.separatorItem())
         auto = self.submenu(menu, "Auto-switch")
         self.item(auto, "On", "toggleAuto:", state=s.auto_switch)
         auto.addItem_(NSMenuItem.separatorItem())
         for percent in sorted(set(LIMIT_CHOICES) | {s.limit}):
-            self.item(auto, f"At {percent}%", "setLimit:", percent, state=s.limit == percent)
+            self.item(auto, f"At {percent}%", "setLimit:", percent, state=s.limit == percent, tip=menu_model.limit_tip(percent))
         auto.addItem_(NSMenuItem.separatorItem())
         self.item(auto, "Also when Claude Code hits a limit", "toggleCatchLimits:", state=s.catch_limits)
         self.build_alerts(self.submenu(menu, "Sound alerts"))
@@ -595,16 +610,18 @@ class Controller(NSObject):
         menu.addItem_(NSMenuItem.separatorItem())
         when = self.submenu(menu, "When")
         for event, label in ALERT_EVENT_NAMES:
-            self.item(when, label, "toggleAlertEvent:", event, state=event in s.alert_events)
+            self.item(when, label, "toggleAlertEvent:", event, state=event in s.alert_events,
+                      tip="Ticked: this makes a sound. Click to change.")
         levels = self.submenu(menu, "Levels")
         for level in ALERT_LEVEL_CHOICES:
-            self.item(levels, f"{level}%", "toggleAlertLevel:", level, state=level in s.alert_levels)
+            self.item(levels, f"{level}%", "toggleAlertLevel:", level, state=level in s.alert_levels,
+                      tip=f"Make a sound when usage reaches {level}%.")
         sound = self.submenu(menu, "Sound")
         for name in sounds.CHIMES:
-            self.item(sound, name, "setAlertSound:", name, state=s.alert_sound == name)
+            self.item(sound, name, "setAlertSound:", name, state=s.alert_sound == name, tip=SOUND_TIP)
         sound.addItem_(NSMenuItem.separatorItem())
         for name in sounds.system_sounds():
-            self.item(sound, name, "setAlertSound:", name, state=s.alert_sound == name)
+            self.item(sound, name, "setAlertSound:", name, state=s.alert_sound == name, tip=SOUND_TIP)
         sound.addItem_(NSMenuItem.separatorItem())
         self.item(sound, "Speak the message", "setAlertSound:", SPEAK, state=s.alert_sound == SPEAK)
         custom = s.alert_sound not in (*sounds.CHIMES, *sounds.system_sounds(), SPEAK)
@@ -612,14 +629,16 @@ class Controller(NSObject):
         self.item(sound, title, "chooseAlertFile:", state=custom)
         volume = self.submenu(menu, "Volume")
         for value in ALERT_VOLUME_CHOICES:
-            self.item(volume, f"{value}%", "setAlertVolume:", value, state=s.alert_volume == value)
+            self.item(volume, f"{value}%", "setAlertVolume:", value, state=s.alert_volume == value,
+                      tip="Choose this volume; a sample plays once.")
         scope = self.submenu(menu, "Which accounts")
         for value, label in (("active", "Active account only"), ("all", "All accounts")):
             self.item(scope, label, "setAlertScope:", value, state=s.alert_scope == value)
         quiet = self.submenu(menu, "Quiet hours")
         for value in QUIET_CHOICES:
             label = value.replace("-", " – ") if value else "Off"
-            self.item(quiet, label, "setQuietHours:", value, state=s.quiet_hours == value)
+            tip = f"No sounds from {value.replace('-', ' to ')}." if value else "Sounds at any hour."
+            self.item(quiet, label, "setQuietHours:", value, state=s.quiet_hours == value, tip=tip)
         menu.addItem_(NSMenuItem.separatorItem())
         self.item(menu, "Play a test alert", "testAlert:")
 

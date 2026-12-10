@@ -8,11 +8,13 @@ An account's own limit, when set, replaces the global one for that account.
 A higher priority wins before room left is compared.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
+from .forecast import Forecast, short_minutes
 from .store import Account
-from .usage import Usage
+from .usage import Usage, Window
 
 Candidate = tuple[Account, Usage | None]
 
@@ -53,19 +55,49 @@ def _under_own_limit(account: Account, usage: Usage | None, limit: float, now: d
     return usage is not None and not account.disabled and usage.highest(now) < account.limit_or(limit)
 
 
-def auto_switch_target(
-    candidates: Sequence[Candidate], active_uuid: str | None, limit: float, now: datetime
-) -> Account | None:
-    """The account auto-switch should move to, or None to stay.
+LEAD_MINUTES = 10  # auto-switch moves this early when the pace says so
 
-    It moves only when the active account has reached its limit, and only to
-    an enabled account still under its own limit. Of those it picks the best.
+
+@dataclass
+class Decision:
+    target: Account
+    reason: str  # why, without names: "5-hour reached 91%"
+
+
+def _top_window(usage: Usage, now: datetime) -> Window | None:
+    return max(usage.live_windows(now), key=lambda w: w.percent, default=None)
+
+
+def auto_switch_decision(
+    candidates: Sequence[Candidate],
+    active_uuid: str | None,
+    limit: float,
+    now: datetime,
+    forecasts: Mapping[str, Forecast | None] | None = None,
+) -> Decision | None:
+    """Where auto-switch should move, and why, or None to stay.
+
+    It moves when the active account has reached its limit, or when, at the
+    current pace (`forecasts`, by account uuid), it would reach it within
+    LEAD_MINUTES. It moves only to an enabled account still under its own
+    limit, and of those to the best.
     """
     active = next(((a, u) for a, u in candidates if a.uuid == active_uuid), None)
-    if active is None or not needs_switch(active[1], active[0].limit_or(limit), now):
+    if active is None or active[1] is None:
         return None
+    account, usage = active
+    own_limit = account.limit_or(limit)
+    if needs_switch(usage, own_limit, now):
+        top = _top_window(usage, now)
+        reason = f"{top.label} reached {round(top.percent)}%"
+    else:
+        ahead = (forecasts or {}).get(account.uuid)
+        if ahead is None or not ahead.runs_out_first(now, own_limit) or ahead.minutes_to(own_limit) > LEAD_MINUTES:
+            return None
+        reason = f"{ahead.label} would reach {own_limit:g}% in ~{short_minutes(ahead.minutes_to(own_limit))}"
     under = [(a, u) for a, u in candidates if a.uuid != active_uuid and _under_own_limit(a, u, limit, now)]
-    return best_account(under, now)
+    target = best_account(under, now)
+    return None if target is None else Decision(target, reason)
 
 
 def next_available(

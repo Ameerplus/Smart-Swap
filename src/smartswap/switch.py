@@ -20,7 +20,7 @@ No step here refreshes a token or touches the network.
 import getpass
 from dataclasses import dataclass
 
-from . import claude_login, desktop, folders, history, renew, runas, store, usage_cache
+from . import claude_login, desktop, folders, history, renew, runas, store, usage_cache, usage_history
 from .claude_login import LiveLogin, LoginError
 from .keychain import Keychain
 from .lock import switch_lock
@@ -109,8 +109,9 @@ def auto_save_active(keychain: Keychain) -> SaveResult | None:
         return _save_live(keychain, accounts, live)
 
 
-def switch_to(keychain: Keychain, uuid: str) -> SwitchResult:
-    """Make the saved account with `uuid` the one Claude Code uses."""
+def switch_to(keychain: Keychain, uuid: str, reason: str = "", kind: str = history.MANUAL) -> SwitchResult:
+    """Make the saved account with `uuid` the one Claude Code uses. `reason`
+    and `kind` go into the history, for "Recent switches"."""
     with switch_lock():
         accounts = AccountStore.load()
         target = accounts.by_uuid(uuid)
@@ -143,7 +144,7 @@ def switch_to(keychain: Keychain, uuid: str) -> SwitchResult:
             else:
                 keychain.delete(claude_login.LIVE_SERVICE, live.keychain_account)
             raise
-        history.record(outgoing.account.number if outgoing else None, target.number)
+        history.record(outgoing.account.number if outgoing else None, target.number, reason=reason, kind=kind)
         return SwitchResult(target=target, already_active=False, outgoing=outgoing)
 
 
@@ -225,6 +226,7 @@ def forget(keychain: Keychain, uuid: str) -> Account:
         desktop.discard(account.uuid)
         folders.forget(account.uuid)
         usage_cache.forget(account.uuid)
+        usage_history.forget(account.uuid)
         renew.forget(account.uuid)
         accounts.remove(account)
         accounts.save()

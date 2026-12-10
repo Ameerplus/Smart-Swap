@@ -10,6 +10,7 @@ import time
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
+from . import forecast
 from .display_time import duration
 from .overview import AccountUsage
 from .store import display_title
@@ -105,6 +106,11 @@ class Block:
     initial: str = ""
     colour: str = AVATAR_COLOURS[0]
     badge: str = ""
+    # When it runs out at the current pace, if before its reset: a full line,
+    # a short one, and whether it is close (red) or not (orange).
+    forecast: str = ""
+    forecast_short: str = ""
+    urgent: bool = False
 
 
 def avatar_colour(number: int) -> str:
@@ -144,6 +150,10 @@ def block(item: AccountUsage, now: datetime) -> Block:
         colour=avatar_colour(account.number),
         badge=badge(item.active, account.disabled, item.in_run),
     )
+    if item.forecast is not None:
+        result.forecast = forecast.text(item.forecast)
+        result.forecast_short = forecast.short_text(item.forecast)
+        result.urgent = forecast.urgent(item.forecast)
     if item.usage is None:
         result.message = item.error or "Usage unknown."
         return result
@@ -232,3 +242,13 @@ def figures_line(block: Block) -> str:
     if not block.meters:
         return block.message or ""
     return " · ".join(f"{SHORT_LABELS.get(m.label, m.label)} {m.figure}" for m in block.meters)
+
+
+def short_names(accounts) -> dict[int, str]:
+    """A short name per account number, for "Recent switches": the card
+    title, or, when two accounts share one, the name or email before the @."""
+    titles = [display_title(a) for a in accounts]
+    return {
+        a.number: t if titles.count(t) == 1 else title_name(a)
+        for a, t in zip(accounts, titles)
+    }

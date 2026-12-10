@@ -7,10 +7,12 @@ is about to expire (see `renew`, which takes the switch lock for that).
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
-from . import claude_login, renew, runas, usage_cache
+from . import claude_login, renew, runas, usage_cache, usage_history
 from .display_time import duration
+from .forecast import Forecast, forecast as predict
 from .keychain import Keychain
 from .renew import RenewError
 from .settings import Settings
@@ -32,6 +34,8 @@ class AccountUsage:
     # When the figures were read, and whether Anthropic asked Smart-Swap to wait.
     read_at: float | None = None
     waiting: bool = False
+    # When it would run out at the current pace, if before its reset.
+    forecast: Forecast | None = None
 
 
 def candidates(items: list[AccountUsage]) -> list[tuple[Account, Usage | None]]:
@@ -120,5 +124,11 @@ def collect(
             def login(uuid=account.uuid):
                 return renewer(keychain, uuid)
         usage, error, read_at, waiting = _read(account.uuid, active, login, fetch, force)
-        results.append(AccountUsage(account, active, usage, error, account.uuid in held, read_at, waiting))
+        ahead = predict(usage, usage_history.readings(account.uuid), datetime.now(timezone.utc))
+        results.append(AccountUsage(account, active, usage, error, account.uuid in held, read_at, waiting, ahead))
     return results
+
+
+def forecasts(items: list[AccountUsage]) -> dict[str, Forecast | None]:
+    """Each account's run-out forecast, by uuid, for auto-switch."""
+    return {item.account.uuid: item.forecast for item in items}

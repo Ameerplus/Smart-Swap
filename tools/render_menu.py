@@ -21,6 +21,7 @@ from AppKit import (
 )
 
 from smartswap import menu_model, menu_views
+from smartswap.forecast import Forecast
 from smartswap.overview import AccountUsage
 from smartswap.store import Account
 from smartswap.usage import Usage, Window
@@ -36,7 +37,8 @@ def example_items():
         return Usage([Window("5-hour", five, five_reset), Window("Weekly", weekly, week_reset), Window("Fable", model, week_reset)])
 
     return [
-        AccountUsage(Account(1, "a", "you@work.example", "Work", plan="Team"), True, usage(20, 18, 6)),
+        AccountUsage(Account(1, "a", "you@work.example", "Work", plan="Team"), True, usage(76, 38, 12),
+                     forecast=Forecast("5-hour", 76, 0.75, soon)),
         AccountUsage(Account(2, "b", "you@home.example", "you@home.example's Organization", plan="Max 5x"), False,
                      usage(67, 9, 3, week_reset=NOW + timedelta(days=6, hours=16))),
         AccountUsage(Account(3, "c", "you@client.example", "Client", plan="Team"), False,
@@ -99,7 +101,7 @@ def views_for(style):
     else:
         out.append(menu_views.button_row(None, [("Best account", ""), ("Next", ""), ("Update", "")]))
     out.append(line())
-    out.append(menu_views.toggle_row("Auto-switch at 90%", True, None, None))
+    out.append(menu_views.toggle_row("Auto-switch at 90%", True, None, None, "Kept you working 3 times this week"))
     out += [text_row("Accounts", "›"), text_row("Settings", "›"), text_row("Quit Smart-Swap", "⌘Q")]
     return out
 

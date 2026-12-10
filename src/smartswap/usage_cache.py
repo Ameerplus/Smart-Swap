@@ -10,7 +10,7 @@ to normal after the next good read. Meanwhile the last figures are shown.
 import time
 from dataclasses import dataclass
 
-from . import paths
+from . import paths, usage_history
 from .files import read_json, write_json_atomic
 from .usage import Usage, usage_from_data, usage_to_data
 
@@ -78,6 +78,7 @@ def due(entry: Entry, active: bool, refresh_seconds: int, now: float, force: boo
 
 def record_read(uuid: str, usage: Usage, now: float) -> None:
     _put(uuid, Entry(usage=usage, read_at=now))
+    usage_history.record(uuid, usage, now)  # for the run-out forecast
 
 
 def record_refusal(uuid: str, now: float) -> Entry:

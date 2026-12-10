@@ -9,7 +9,7 @@ tested without a Keychain or a network.
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from . import choose, overview, switch
+from . import choose, history, overview, switch
 from .keychain import Keychain
 from .overview import Fetch
 from .settings import Settings
@@ -32,8 +32,8 @@ def check_once(keychain: Keychain, now: datetime | None = None, fetch: Fetch = f
     gathered = overview.collect(keychain, accounts, fetch)
     candidates = overview.candidates(gathered)
     active = overview.active_uuid()
-    target = choose.auto_switch_target(candidates, active, settings.limit, now)
-    if target is None:
+    decision = choose.auto_switch_decision(candidates, active, settings.limit, now, overview.forecasts(gathered))
+    if decision is None:
         active_account, active_usage = next(((a, u) for a, u in candidates if a.uuid == active), (None, None))
         if active_usage is None:
             return CheckResult(None, "Usage of the active account could not be read. No switch made.")
@@ -48,5 +48,5 @@ def check_once(keychain: Keychain, now: datetime | None = None, fetch: Fetch = f
                 f"account(s). Staying on this one.",
             )
         return CheckResult(None, "Every other account is disabled or at its limit. Staying on this one.")
-    result = switch.switch_to(keychain, target.uuid)
-    return CheckResult(result.target, f"Switched to account {result.target.label}.")
+    result = switch.switch_to(keychain, decision.target.uuid, decision.reason, history.AUTO)
+    return CheckResult(result.target, f"Switched to account {result.target.label}: {decision.reason}.")

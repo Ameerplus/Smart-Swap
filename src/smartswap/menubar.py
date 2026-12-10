@@ -72,7 +72,7 @@ from .settings import (
     TITLE_WEEKLY,
     Settings,
 )
-from .store import AccountStore
+from .store import AccountStore, display_title
 
 TICK_SECONDS = 60
 
@@ -199,16 +199,25 @@ def _refresh_job(force: bool = False) -> dict:
     settings = Settings.load()
     switched = None
     if settings.auto_switch:
-        candidates = overview.candidates(result["items"])
-        target = choose.auto_switch_target(
-            candidates, overview.active_uuid(), settings.limit, datetime.now(timezone.utc)
+        items = result["items"]
+        decision = choose.auto_switch_decision(
+            overview.candidates(items), overview.active_uuid(), settings.limit, _now(), overview.forecasts(items)
         )
-        if target is not None:
-            done = switch.switch_to(keychain.default_keychain(), target.uuid)
-            result = {"message": f"Auto-switched to account {done.target.label}.", **_gather()}
-            switched = alerts.Alert("switched", f"Switched to {done.target.name or done.target.email}.")
+        if decision is not None:
+            done = switch.switch_to(keychain.default_keychain(), decision.target.uuid, decision.reason, history.AUTO)
+            message = switched_text(done, decision.reason)
+            result = {"message": message, **_gather()}
+            switched = alerts.Alert("switched", message)
     result["alerts"] = _new_alerts(result["items"], settings, switched)
     return result
+
+
+def switched_text(done, reason: str) -> str:
+    """For example `Switched to Personal: Work's 5-hour reached 91%.`"""
+    to = display_title(done.target)
+    if done.outgoing is None:
+        return f"Switched to {to}: {reason}."
+    return f"Switched to {to}: {display_title(done.outgoing.account)}'s {reason}."
 
 
 def _new_alerts(items, settings: Settings, switched) -> list[str]:
@@ -222,17 +231,17 @@ def _new_alerts(items, settings: Settings, switched) -> list[str]:
     return [a.message for a in found]
 
 
-def _switch_job(pick: Callable[[list], str | None], none_message: str) -> Callable[[], dict]:
+def _switch_job(pick: Callable[[list], str | None], none_message: str, reason: str) -> Callable[[], dict]:
     def job() -> dict:
         gathered = _gather()
         uuid = pick(gathered["items"])
         if uuid is None:
             return {"message": none_message, **gathered}
-        result = switch.switch_to(keychain.default_keychain(), uuid)
+        result = switch.switch_to(keychain.default_keychain(), uuid, reason)
         if result.already_active:
-            message = f"Already using account {result.target.label}."
+            message = f"Already using {display_title(result.target)}."
         else:
-            message = f"Switched to account {result.target.label}."
+            message = f"Switched to {display_title(result.target)}."
         return {"message": message, **_gather()}
 
     return job
@@ -438,7 +447,8 @@ class Controller(NSObject):
             self.view_item(menu, menu_views.button_row(self, buttons))
         menu.addItem_(NSMenuItem.separatorItem())
         title = f"Auto-switch at {self.settings.limit}%"
-        self.view_item(menu, menu_views.toggle_row(title, self.settings.auto_switch, self, "toggleAuto:"))
+        kept = history.kept_text(history.kept_you_working(history.load(), now))
+        self.view_item(menu, menu_views.toggle_row(title, self.settings.auto_switch, self, "toggleAuto:", kept))
         self.build_more(self.submenu(menu, "Accounts"))
         self.build_settings(self.submenu(menu, "Settings"))
         self.item(menu, "Quit Smart-Swap", "quit:", key="q")
@@ -466,8 +476,13 @@ class Controller(NSObject):
         self.item(more, "Save the current login again", "addCurrent:")
         past = self.submenu(more, "Recent switches")
         entries = history.load()
+        kept = history.kept_text(history.kept_you_working(entries, _now()))
+        if kept:
+            self.item(past, grey_title(kept + "."))
+            past.addItem_(NSMenuItem.separatorItem())
+        names = menu_model.short_names(accounts)
         for entry in entries[:20]:
-            self.item(past, entry.text())
+            self.item(past, entry.text(names))
         if not entries:
             self.item(past, "No switches yet")
 
@@ -582,19 +597,19 @@ class Controller(NSObject):
         uuid = sender.representedObject()
         if any(item.active and item.account.uuid == uuid for item in self.items):
             return
-        self.run_job(_switch_job(lambda items: uuid, ""), "Switching…")
+        self.run_job(_switch_job(lambda items: uuid, "", "you picked it"), "Switching…")
 
     def switchBest_(self, sender):
         self.close_menu()
-        self.run_job(_switch_job(_pick_best, "Could not read usage for any saved account."), "Switching…")
+        self.run_job(_switch_job(_pick_best, "Could not read usage for any saved account.", "most room left"), "Switching…")
 
     def switchRotate_(self, sender):
         self.close_menu()
-        self.run_job(_switch_job(_pick_rotate, "There is no other enabled account."), "Switching…")
+        self.run_job(_switch_job(_pick_rotate, "There is no other enabled account.", "next account"), "Switching…")
 
     def switchAvailable_(self, sender):
         message = f"No other enabled account is under {self.settings.limit}%."
-        self.run_job(_switch_job(_pick_available, message), "Switching…")
+        self.run_job(_switch_job(_pick_available, message, "next with room"), "Switching…")
 
     def addCurrent_(self, sender):
         self.run_job(_action_job(_save_current), "Saving the current login…")

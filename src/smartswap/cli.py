@@ -119,7 +119,7 @@ def cmd_add_token(args: argparse.Namespace) -> int:
 
 def cmd_use(args: argparse.Namespace) -> int:
     target = AccountStore.load().find(args.account)
-    _report_switch(switch.switch_to(keychain.default_keychain(), target.uuid))
+    _report_switch(switch.switch_to(keychain.default_keychain(), target.uuid, "you chose it"))
     return 0
 
 
@@ -128,7 +128,7 @@ def cmd_next(args: argparse.Namespace) -> int:
     if target is None:
         print("There is no other saved account. Sign in to another one and run `smartswap save`.")
         return 1
-    _report_switch(switch.switch_to(keychain.default_keychain(), target.uuid))
+    _report_switch(switch.switch_to(keychain.default_keychain(), target.uuid, "next account"))
     return 0
 
 
@@ -146,7 +146,7 @@ def cmd_best(args: argparse.Namespace) -> int:
         if unknown:
             print(f"Usage could not be read for {unknown} other account(s). Run `smartswap accounts` to see why.")
         return 0
-    _report_switch(switch.switch_to(kc, target.uuid))
+    _report_switch(switch.switch_to(kc, target.uuid, "most room left"))
     return 0
 
 
@@ -262,7 +262,7 @@ def cmd_available(args: argparse.Namespace) -> int:
     if target is None:
         print("No other enabled account is under its limit right now.")
         return 1
-    _report_switch(switch.switch_to(kc, target.uuid))
+    _report_switch(switch.switch_to(kc, target.uuid, "next with room"))
     return 0
 
 

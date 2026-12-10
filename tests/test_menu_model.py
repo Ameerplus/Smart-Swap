@@ -290,7 +290,7 @@ def test_runway_adds_up_every_account():
     assert fresh.headline == "Plenty of room this week"
 
 
-def test_session_counts_and_waiting_rows():
+def test_session_counts():
     from smartswap.sessions import Session
 
     now = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
@@ -308,6 +308,4 @@ def test_session_counts_and_waiting_rows():
     assert mm.session_parts(b[0].sessions) == [("working", "2 working"), ("waiting", "1 waiting"), ("idle", "1 idle")]
     assert b[1].sessions == {"working": 1, "waiting": 0, "idle": 0}
     assert mm.blocks(items, now, 90, [])[1].sessions == {}
-    rows, more = mm.waiting_rows(running + [s(6, "waiting"), s(7, "waiting"), s(8, "waiting")])
-    assert [r.project for r in rows] == ["api", "web", "web"] and more == 1
     assert mm.waiting_alert(running[2]) == "api is waiting for you: Needs your approval."

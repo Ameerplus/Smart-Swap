@@ -376,13 +376,13 @@ def cmd_hooks(args: argparse.Namespace) -> int:
 
     if args.action == "install":
         claude_hooks.install()
-        print("Added Smart-Swap's hook to Claude Code's settings. New Claude Code sessions report when it is your turn.")
+        print("Added Smart-Swap's hook to Claude Code's settings. New Claude Code sessions report when they wait for you.")
     elif args.action == "remove":
         claude_hooks.remove()
         print("Took Smart-Swap's hook out of Claude Code's settings. Everything else there is unchanged.")
     else:
         state = "on" if claude_hooks.is_installed() else "off"
-        print(f"Your turn alerts are {state}. File: {claude_hooks.settings_file()}")
+        print(f"Counting waiting sessions is {state}. File: {claude_hooks.settings_file()}")
     return 0
 
 
@@ -691,7 +691,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("hook", help="used by Claude Code's hooks; not for typing").set_defaults(func=cmd_hook)
 
-    p = sub.add_parser("hooks", help="turn \"your turn\" alerts on or off (adds or removes Smart-Swap's Claude Code hook)")
+    p = sub.add_parser("hooks", help="count waiting sessions, or stop (adds or removes Smart-Swap's Claude Code hook)")
     p.add_argument("action", nargs="?", choices=["install", "remove", "status"], default="status")
     p.set_defaults(func=cmd_hooks)
 

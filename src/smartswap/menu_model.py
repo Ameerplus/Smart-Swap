@@ -294,24 +294,6 @@ def session_parts(counts: dict) -> list[tuple[str, str]]:
     return [(state, f"{counts[state]} {word}") for state, word in SESSION_WORDS if counts.get(state)]
 
 
-@dataclass
-class Waiting:
-    pid: int
-    project: str
-    note: str
-    app: str
-
-
-MAX_WAITING_ROWS = 3
-
-
-def waiting_rows(running: list | None) -> tuple[list[Waiting], int]:
-    """Sessions waiting for you, at most MAX_WAITING_ROWS, and how many more."""
-    waiting = [s for s in running or [] if s.state == "waiting"]
-    rows = [Waiting(s.pid, s.project, s.note, s.app) for s in waiting[:MAX_WAITING_ROWS]]
-    return rows, max(0, len(waiting) - MAX_WAITING_ROWS)
-
-
 def waiting_alert(session) -> str:
     """For example `website is waiting for you: Needs your approval.`"""
     note = session.note.rstrip(".") if session.note else "your turn"
@@ -506,7 +488,7 @@ TIPS = {
         "Switch within seconds when Claude Code says a limit was hit. With auto-switch off, it only tells you."
     ),
     "Sound alerts": "Play a sound, or speak, when something happens.",
-    "Your turn alerts": "Show and chime when a Claude Code session finishes or needs your approval. Asks before changing Claude Code's settings.",
+    "Count waiting sessions": "Count sessions that finished or need your approval as waiting. Adds a small hook to Claude Code's settings; asks first.",
     "Open at login": "Start Smart-Swap when you log in to your Mac.",
     # Sound alerts ›
     "Sound alerts on": "Turn all sound alerts on or off.",

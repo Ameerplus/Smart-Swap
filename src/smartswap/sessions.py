@@ -1,5 +1,5 @@
-"""Claude Code sessions running on this Mac, for the counts in the menu and
-the "your turn" rows.
+"""Claude Code sessions running on this Mac, for the counts in each
+account's card.
 
 A session is a `claude` process with a terminal. Its folder comes from
 `lsof`, its account from CLAUDE_CONFIG_DIR (set only by `smartswap run`;

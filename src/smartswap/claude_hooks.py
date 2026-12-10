@@ -2,7 +2,7 @@
 
 With the hook, Claude Code runs `smartswap hook` in the background when a
 session finishes its turn (Stop), asks for permission (PermissionRequest) or
-waits for you (Notification), so the menu can say "Your turn". Only
+waits for you (Notification), so the menu can count it as waiting. Only
 Smart-Swap's own entries are added or removed; every other setting and hook
 in ~/.claude/settings.json stays exactly as it was.
 """

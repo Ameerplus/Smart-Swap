@@ -49,8 +49,6 @@ from AppKit import (
     NSParagraphStyleAttributeName,
     NSRoundLineCapStyle,
     NSRoundLineJoinStyle,
-    NSRunningApplication,
-    NSApplicationActivateAllWindows,
     NSStatusBar,
     NSWorkspace,
     NSVariableStatusItemLength,
@@ -80,21 +78,7 @@ from .settings import (
 from .store import AccountStore, display_title
 
 TICK_SECONDS = 60
-# Selecting one tab by its terminal device, where the app allows it.
-TAB_SCRIPTS = {
-    "Terminal": (
-        'tell application "Terminal"\n repeat with w in windows\n repeat with t in tabs of w\n'
-        ' if tty of t is "TTY" then\n set selected of t to true\n set index of w to 1\n end if\n'
-        ' end repeat\n end repeat\nend tell'),
-    "iTerm": (
-        'tell application "iTerm2"\n repeat with w in windows\n repeat with t in tabs of w\n'
-        ' repeat with s in sessions of t\n if tty of s is "TTY" then\n select w\n select t\n end if\n'
-        ' end repeat\n end repeat\n end repeat\nend tell'),
-}
-FRAME_SECONDS = 1 / 60
-FILL_SECONDS = 0.8  # bars and rings fill in this long after the menu opens
-TURN_SECONDS = 0.9  # one full turn of the icon's arrows while switching
-SOUND_TIP = "Choose this sound; it plays once so you can hear it."
+
 
 ICON_POINTS = 18.0
 # The user's "Fine arrows" symbol, on a 24-unit grid (design/menu-design.html).
@@ -617,7 +601,6 @@ class Controller(NSObject):
             others = [b for b in blocks if not b.active]
             for block in active:
                 self.view_item(menu, menu_views.rings_active(block), tip=menu_model.ACTIVE_CARD_TIP)
-            self.add_waiting(menu)
             if others:
                 self.view_item(menu, menu_views.section_label("Other accounts" if active else "Accounts"))
             for block in others:
@@ -627,13 +610,11 @@ class Controller(NSObject):
             for block in blocks:
                 self.view_item(menu, menu_views.compact_row(block), "chooseAccount:", block.uuid,
                                tip=menu_model.ACTIVE_CARD_TIP if block.active else menu_model.CARD_TIP)
-            self.add_waiting(menu)
         else:
             active = [b for b in blocks if b.active]
             others = [b for b in blocks if not b.active]
             for block in active:
                 self.view_item(menu, menu_views.hero_card(block), tip=menu_model.ACTIVE_CARD_TIP)
-            self.add_waiting(menu)
             if others:
                 self.view_item(menu, menu_views.section_label("Other accounts" if active else "Accounts"))
             for block in others:
@@ -671,16 +652,6 @@ class Controller(NSObject):
         self.build_more(self.submenu(menu, "Accounts"))
         self.build_settings(self.submenu(menu, "Settings"))
         self.item(menu, "Quit Smart-Swap", "quit:", key="q")
-
-    @objc.python_method
-    def add_waiting(self, menu):
-        """A row per session waiting for you (at most 3), then how many more."""
-        rows, more = menu_model.waiting_rows(self.sessions)
-        for row in rows:
-            self.view_item(menu, menu_views.waiting_row(row), "focusSession:", row.pid,
-                           tip=f"Click to bring {row.app or 'its app'} to the front.")
-        if more:
-            self.item(menu, grey_title(f"+{more} more waiting for you"))
 
     @objc.python_method
     def build_more(self, more):
@@ -745,7 +716,7 @@ class Controller(NSObject):
         self.item(auto, "Also when Claude Code hits a limit", "toggleCatchLimits:", state=s.catch_limits)
         self.build_alerts(self.submenu(menu, "Sound alerts"))
         menu.addItem_(NSMenuItem.separatorItem())
-        self.item(menu, "Your turn alerts", "toggleTurnAlerts:", state=claude_hooks.is_installed())
+        self.item(menu, "Count waiting sessions", "toggleTurnAlerts:", state=claude_hooks.is_installed())
         self.item(menu, "Open at login", "toggleLogin:", state=login_item.is_on())
 
     @objc.python_method
@@ -1078,41 +1049,28 @@ class Controller(NSObject):
         NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
         alert = NSAlert.alloc().init()
         if on:
-            alert.setMessageText_("Turn off Your turn alerts?")
+            alert.setMessageText_("Stop counting waiting sessions?")
             alert.setInformativeText_("Smart-Swap takes its hook out of Claude Code's settings. "
                                       "Everything else there stays as it is.")
             alert.addButtonWithTitle_("Turn off")
         else:
-            alert.setMessageText_("Turn on Your turn alerts?")
+            alert.setMessageText_("Count waiting sessions?")
             alert.setInformativeText_(
                 "Smart-Swap adds a small hook to Claude Code's settings (~/.claude/settings.json), so Claude Code "
-                "tells it when a session finishes or needs your approval. It runs in the background and never "
-                "slows Claude Code. Everything else there stays as it is. Sessions started after this use it.")
+                "tells it when a session finishes or needs your approval, and the card can count it as waiting. "
+                "It runs in the background and never slows Claude Code. Everything else there stays as it is. "
+                "Sessions started after this use it.")
             alert.addButtonWithTitle_("Turn on")
         alert.addButtonWithTitle_("Cancel")
         if alert.runModal() != NSAlertFirstButtonReturn:
             return
         try:
             claude_hooks.remove() if on else claude_hooks.install()
-            self.message = "Your turn alerts are off." if on else "Your turn alerts are on for new Claude Code sessions."
+            self.message = ("Waiting sessions are no longer counted." if on
+                            else "New Claude Code sessions now report when they wait for you.")
         except (OSError, ValueError) as error:
             self.message = f"Could not change Claude Code's settings: {error}"
         self.rebuild_when_closed()
-
-    def focusSession_(self, sender):
-        """Bring the app of a waiting session to the front; in Terminal and
-        iTerm, its own tab too."""
-        pid = sender.representedObject()
-        session = next((s for s in self.sessions if s.pid == pid), None)
-        if session is None or session.app_pid is None:
-            return
-        app = NSRunningApplication.runningApplicationWithProcessIdentifier_(session.app_pid)
-        if app is not None:
-            app.activateWithOptions_(NSApplicationActivateAllWindows)
-        script = TAB_SCRIPTS.get(session.app)
-        if script and session.tty:
-            subprocess.Popen(["osascript", "-e", script.replace("TTY", "/dev/" + session.tty)],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def toggleLogin_(self, sender):
         if login_item.is_on():

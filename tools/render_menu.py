@@ -101,11 +101,6 @@ def example_sessions():
             one(5, "working", "blog", "b")]
 
 
-def waiting_views():
-    rows, more = menu_model.waiting_rows(example_sessions())
-    return [menu_views.waiting_row(r) for r in rows]
-
-
 def views_for(style):
     blocks = menu_model.blocks(example_items(), NOW, 90, example_sessions())
     out = [menu_views.header("Updated just now", None)]
@@ -114,15 +109,12 @@ def views_for(style):
         out.append(menu_views.runway_view(runway))
     if style == "rings":
         out.append(menu_views.rings_active(blocks[0]))
-        out += waiting_views()
         out.append(menu_views.section_label("Other accounts"))
         out += [menu_views.rings_row(b) for b in blocks[1:]]
     elif style == "compact":
         out += [menu_views.compact_row(b) for b in blocks]
-        out += waiting_views()
     else:
         out.append(menu_views.hero_card(blocks[0]))
-        out += waiting_views()
         out.append(menu_views.section_label("Other accounts"))
         out += [menu_views.other_row(b) for b in blocks[1:]]
     out.append(line())

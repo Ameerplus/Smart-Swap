@@ -897,67 +897,6 @@ class OtherRow(NSView):
         _switch_in_place(self)
 
 
-class WaitingRow(NSView):
-    """A Claude Code session waiting for you: project, why, its app, and
-    Your turn. A click closes the menu and brings that app to the front."""
-
-    HEIGHT = 40.0
-
-    @objc.python_method
-    def setup(self, waiting: menu_model.Waiting):
-        self.waiting = waiting
-        return self
-
-    def isFlipped(self):
-        return True
-
-    def acceptsFirstMouse_(self, event):
-        return True
-
-    def drawRect_(self, rect):
-        waiting = self.waiting
-        width = self.bounds().size.width
-        item = self.enclosingMenuItem()
-        hovered = item is not None and item.isHighlighted()
-        tone(menu_model.LOW, 0.20 if hovered else 0.11).setFill()
-        NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
-            NSMakeRect(INSET, 1, width - 2 * INSET, self.HEIGHT - 2), 8, 8).fill()
-        right = width - PAD
-        tone(menu_model.LOW).setFill()
-        NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(PAD + 2, self.HEIGHT / 2 - 4, 8, 8)).fill()
-        pill_font = _font(10.5, NSFontWeightSemibold)
-        pill_w = text_width("Your turn", pill_font) + 16
-        pill = NSMakeRect(right - pill_w, self.HEIGHT / 2 - 8, pill_w, 16)
-        tone(menu_model.LOW).setFill()
-        NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(pill, 8, 8).fill()
-        draw_text("Your turn", pill.origin.x, self.HEIGHT / 2 - _line(pill_font) / 2, pill_w, pill_font,
-                  _hex("#1d1d1f"), NSTextAlignmentCenter)
-        app_font = _font(10.5)
-        app_w = min(text_width(waiting.app, app_font) + 4, 90) if waiting.app else 0
-        if app_w:
-            draw_text(waiting.app, right - pill_w - 8 - app_w, self.HEIGHT / 2 - _line(app_font) / 2, app_w,
-                      app_font, NSColor.secondaryLabelColor(), NSTextAlignmentRight)
-        text_x = PAD + 18
-        text_w = right - pill_w - 16 - app_w - text_x
-        draw_text(waiting.project, text_x, 4, text_w, _font(12.5, NSFontWeightSemibold), NSColor.labelColor())
-        draw_text(waiting.note, text_x, 21, text_w, _font(11), text_tone(menu_model.LOW))
-
-    def mouseUp_(self, event):
-        item = self.enclosingMenuItem()
-        if item is None or not item.action():
-            return
-        menu = item.menu()
-        while menu is not None and menu.supermenu() is not None:
-            menu = menu.supermenu()
-        if menu is not None:
-            menu.cancelTracking()
-        NSApp.sendAction_to_from_(item.action(), item.target(), item)
-
-
-def waiting_row(waiting: menu_model.Waiting) -> WaitingRow:
-    return WaitingRow.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, WaitingRow.HEIGHT)).setup(waiting)
-
-
 def hero_card(block: menu_model.Block) -> HeroCard:
     return HeroCard.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, HeroCard.height_for(block))).setup(block)
 

@@ -70,6 +70,10 @@ If your shell can't find `smartswap`, run `uv tool update-shell` and open a new 
 </tr>
 </table>
 
+## Coming soon
+
+The same at-a-glance usage and one-click switching for **OpenAI Codex** and **Cursor** accounts. Want it sooner, or another tool? [Open an issue](https://github.com/Ameerplus/Smart-Swap/issues) and say which.
+
 ## It thinks ahead
 
 <img src="docs/images/menu-cards-light.png" width="330" align="right" alt="The Cards menu: all three accounts will last until the weekly reset; Work, the active account, is out in about 32 minutes at this pace with 2 sessions working, 1 waiting and 1 idle; Personal should be used first; Client frees up in 41 minutes.">

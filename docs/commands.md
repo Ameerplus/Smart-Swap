@@ -9,6 +9,7 @@ Everything in the menu bar app, and more, is also in the `smartswap` command. Ac
 | `smartswap` | Show the active account and its usage. |
 | `smartswap accounts` | List every saved account with its usage. |
 | `smartswap watch` | A live view of every account in the terminal, refreshed on the refresh interval. Ctrl-C to quit. |
+| `smartswap statusline [--plain]` | One short line for Claude Code's status line, for example `⇄ Work  5h 72% · Week 38% · out in ~25 min`. Reads only saved figures: fast, no usage reads. `--plain` for no colours. |
 | `smartswap --json` / `smartswap accounts --json` | The active account / every account as JSON, for scripts. Never includes logins. |
 
 ### Add and manage accounts
@@ -30,14 +31,14 @@ Everything in the menu bar app, and more, is also in the `smartswap` command. Ac
 |---|---|
 | `smartswap use <account>` | Switch Claude Code to that account. |
 | `smartswap next` | Switch to the next enabled account. |
-| `smartswap best` | Switch to the enabled account with the highest priority, then the most room left. |
+| `smartswap best` | Switch to the enabled account with the highest priority; within it, one whose 5-hour room resets within 45 minutes with at least 20% left, then the one with the most room left. Says why. |
 | `smartswap available` | Switch to the next enabled account that is under its limit. |
 
 ### Auto-switch, limits and priorities
 
 | Command | Does |
 |---|---|
-| `smartswap auto [on \| off \| status]` | Turn auto-switch on or off, or show it. |
+| `smartswap auto [on \| off \| status]` | Turn auto-switch on or off, or show it. Auto-switch moves at the limit, or about 10 minutes ahead of it at your current pace. |
 | `smartswap limit` | Show the global limit and any per-account limits. |
 | `smartswap limit <percent>` | Set the global limit (default 90). |
 | `smartswap limit <account> <percent>` / `--unset` | Give one account its own limit, or remove it. |

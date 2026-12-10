@@ -358,6 +358,12 @@ def cmd_watch(args: argparse.Namespace) -> int:
     return watch.run()
 
 
+def cmd_statusline(args: argparse.Namespace) -> int:
+    from . import statusline
+
+    return statusline.run(colour=not args.plain)
+
+
 def cmd_tokens(args: argparse.Namespace) -> int:
     from . import token_stats
 
@@ -660,6 +666,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_config)
 
     sub.add_parser("watch", help="a live view of every account in the terminal").set_defaults(func=cmd_watch)
+
+    p = sub.add_parser("statusline", help="one line for Claude Code's status line (saved figures only, fast)")
+    p.add_argument("--plain", action="store_true", help="no colours")
+    p.set_defaults(func=cmd_statusline)
 
     p = sub.add_parser("desktop", help="open a Claude Desktop window for an account, or list them")
     p.add_argument("account", nargs="?", help="account number or name")

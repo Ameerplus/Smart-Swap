@@ -39,6 +39,7 @@ from AppKit import (
 )
 
 from smartswap import menu_model, menu_views
+from smartswap.forecast import Forecast
 from smartswap.overview import AccountUsage
 from smartswap.store import Account
 from smartswap.usage import Usage, Window
@@ -101,7 +102,8 @@ def _usage(five, weekly, model, five_reset, week_reset):
                   Window("Fable", model, week_reset)])
 
 
-def demo_items(active: str, work_five: float = 92, work_week: float = 74):
+def demo_items(active: str, work_five: float = 92, work_week: float = 74, work_rate: float = 0.0):
+    """`work_rate`: Work's use in percent a minute, for its run-out forecast."""
     soon, week = NOW + timedelta(minutes=41), NOW + timedelta(days=3, hours=2)
     home_soon, home_week = NOW + timedelta(hours=4, minutes=12), NOW + timedelta(days=6, hours=16)
     client_soon, client_week = NOW + timedelta(hours=2, minutes=5), NOW + timedelta(days=5, hours=1)
@@ -111,7 +113,8 @@ def demo_items(active: str, work_five: float = 92, work_week: float = 74):
          _usage(12, 9, 3, home_soon, home_week)),
         (Account(3, "c", "you@client.example", "Client", plan="Team"), _usage(48, 31, 10, client_soon, client_week)),
     ]
-    return [AccountUsage(a, a.uuid == active, u) for a, u in accounts]
+    ahead = Forecast("5-hour", work_five, work_rate, soon) if work_rate and active == "a" else None
+    return [AccountUsage(a, a.uuid == active, u, forecast=ahead if a.uuid == "a" else None) for a, u in accounts]
 
 
 def title_for(items) -> tuple[str, str]:
@@ -127,6 +130,7 @@ class Frame:
     active: str = "a"
     work_five: float = 92
     work_week: float = 74
+    work_rate: float = 0.0
     menu_open: bool = False
     menu_message: str | None = None
     auto_on: bool = False
@@ -212,7 +216,7 @@ class Scene(NSView):
         _battery(W - 12 - CLOCK_W - 34, 7.5, ink)
         _wifi(W - 12 - CLOCK_W - 52, 18, ink)
 
-        items = demo_items(f.active, f.work_five, f.work_week)
+        items = demo_items(f.active, f.work_five, f.work_week, f.work_rate)
         title, level = title_for(items)
         font = F(13, NSFontWeightMedium, True)
         text_w = menu_views.text_width(title, font)
@@ -306,7 +310,7 @@ class Line(NSView):
 
 
 def build_menu(f: Frame):
-    blocks = menu_model.blocks(demo_items(f.active, f.work_five, f.work_week), NOW)
+    blocks = menu_model.blocks(demo_items(f.active, f.work_five, f.work_week, f.work_rate), NOW)
     rows = [menu_views.header("Updated just now", f.menu_message)]
     rows += [menu_views.card(b) for b in blocks]
     rows.append(Line.alloc().initWithFrame_(NSMakeRect(0, 0, menu_views.WIDTH, 9)))
@@ -397,7 +401,7 @@ def move(base: Frame, seconds: float, start, end, **changes) -> list[Frame]:
 
 
 def item_centre(f: Frame) -> tuple[float, float]:
-    title, _ = title_for(demo_items(f.active, f.work_five, f.work_week))
+    title, _ = title_for(demo_items(f.active, f.work_five, f.work_week, f.work_rate))
     width = menu_views.text_width(title, F(13, NSFontWeightMedium, True)) + 42
     return (W - 12 - CLOCK_W - 66 - width / 2, BAR_H / 2 + 2)
 
@@ -423,32 +427,34 @@ def one_click_story() -> list[Frame]:
     item = item_centre(after)
     frames += move(after, 0.6, target, item)
     frames += hold(after, 0.25, pointer=item, pressed=True)
-    frames += hold(after, 2.2, pointer=item, menu_open=True, menu_message="Switched to account 2.",
+    frames += hold(after, 2.2, pointer=item, menu_open=True, menu_message="Switched to Personal.",
                    caption="Personal is active. Keep working.")
     return frames
 
 
 def auto_switch_story() -> list[Frame]:
-    """The menu is open. Work climbs to 90%; a chime, and Smart-Swap moves the
-    Active badge to Personal by itself."""
+    """The menu is open. Work fills up fast; its forecast turns red, and
+    Smart-Swap moves the Active badge to Personal before Work reaches 90%."""
     frames = []
-    base = Frame(active="a", work_five=84, work_week=52, auto_on=True, menu_open=True)
-    frames += hold(base, 1.2, caption="Auto-switch is on. You keep working…")
-    for value in (85, 86, 87, 88, 89):
-        frames += hold(base, 0.3, work_five=value, caption="Auto-switch is on. You keep working…")
-    hot = replace(base, work_five=90, caption="Work reaches 90%…")
-    frames += hold(hot, 0.5)
+    base = Frame(active="a", work_five=82, work_week=52, work_rate=0.5, auto_on=True, menu_open=True)
+    frames += hold(base, 1.4, caption="Auto-switch is on. You keep working…")
+    for value in (83, 84, 85):
+        frames += hold(base, 0.45, work_five=value, caption="Work is filling up fast…")
+    hot = replace(base, work_five=86, caption="Smart-Swap sees the limit coming…")
+    frames += hold(hot, 0.8)
+    toast = "Work would reach 90% in ~8 min."
     for i in range(int(0.3 * FPS)):
-        frames.append(replace(hot, toast="Work reached 90%.", toast_alpha=i / (0.3 * FPS)))
-    frames += hold(hot, 0.9, toast="Work reached 90%.", toast_alpha=1.0)
-    switched = replace(hot, active="b", menu_message="Auto-switched to account 2.",
-                       caption="…and Smart-Swap switches by itself. No click.")
+        frames.append(replace(hot, toast=toast, toast_alpha=i / (0.3 * FPS)))
+    frames += hold(hot, 0.9, toast=toast, toast_alpha=1.0)
+    switched = replace(hot, active="b", work_rate=0.0,
+                       menu_message="Switched to Personal: Work's 5-hour would reach 90% in ~8 min.",
+                       caption="…and switches before you hit it. No click.")
     for i in range(int(0.6 * FPS)):
         frames.append(replace(switched, toast="Switched to Personal.", toast_alpha=1.0, flash=0.3 * (1 - i / (0.6 * FPS))))
     frames += hold(switched, 1.6, toast="Switched to Personal.", toast_alpha=1.0)
     for i in range(int(0.3 * FPS)):
         frames.append(replace(switched, toast="Switched to Personal.", toast_alpha=1 - i / (0.3 * FPS)))
-    frames += hold(switched, 1.8, caption="Personal is active. Keep working.")
+    frames += hold(switched, 2.0, caption="Personal is active. Keep working.")
     return frames
 
 

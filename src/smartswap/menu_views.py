@@ -21,7 +21,7 @@ from AppKit import (
     NSForegroundColorAttributeName,
     NSImage,
     NSImageSymbolConfiguration,
-    NSCompositingOperationSourceAtop,
+    NSCompositingOperationSourceIn,
     NSCompositingOperationSourceOver,
     NSRectFillUsingOperation,
     NSZeroRect,
@@ -141,7 +141,7 @@ def draw_symbol(name: str, x, y, size, colour) -> None:
     tinted.lockFocus()
     image.drawAtPoint_fromRect_operation_fraction_((0, 0), NSZeroRect, NSCompositingOperationSourceOver, 1.0)
     colour.set()
-    NSRectFillUsingOperation(NSMakeRect(0, 0, image.size().width, image.size().height), NSCompositingOperationSourceAtop)
+    NSRectFillUsingOperation(NSMakeRect(0, 0, image.size().width, image.size().height), NSCompositingOperationSourceIn)
     tinted.unlockFocus()
     w, h = image.size().width, image.size().height
     tinted.drawInRect_fromRect_operation_fraction_respectFlipped_hints_(
@@ -604,6 +604,55 @@ class RingsRow(NSView):
     def mouseUp_(self, event):
         if not self.block.active:
             _close_and_send(self)
+
+
+class CapacityView(NSView):
+    """The capacity timeline: which accounts at their limit free up when, then
+    the next five hours as a track with each account's initial where it frees up."""
+
+    HEIGHT = 62.0
+
+    @objc.python_method
+    def setup(self, capacity: menu_model.Capacity):
+        self.capacity = capacity
+        return self
+
+    def isFlipped(self):
+        return True
+
+    def drawRect_(self, rect):
+        width = self.bounds().size.width
+        mute = NSColor.secondaryLabelColor()
+        draw_symbol("clock.arrow.circlepath", PAD - 1, 5, 13, mute)
+        draw_text(self.capacity.text, PAD + 16, 4, width - 2 * PAD - 16, _font(11, NSFontWeightMedium), mute)
+        left, right, mid = PAD + 8, width - PAD - 8, 33.0
+        span = right - left
+        NSColor.labelColor().colorWithAlphaComponent_(0.12).setFill()
+        NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(NSMakeRect(left, mid - 1.5, span, 3), 1.5, 1.5).fill()
+        hours = menu_model.HORIZON_MINUTES // 60
+        tick_font = _font(9.5, digits=True)
+        for hour in range(hours + 1):
+            x = left + span * hour / hours
+            NSColor.labelColor().colorWithAlphaComponent_(0.25).setFill()
+            NSBezierPath.fillRect_(NSMakeRect(x - 0.5, mid - 4, 1, 8))
+            draw_text("now" if hour == 0 else f"{hour}h", x - 15, mid + 9, 30, tick_font, mute, NSTextAlignmentCenter)
+        size = 17.0
+        for free in reversed(self.capacity.frees):  # soonest drawn last, on top
+            if free.minutes > menu_model.HORIZON_MINUTES:
+                continue
+            x = left + span * free.minutes / menu_model.HORIZON_MINUTES
+            ring = NSMakeRect(x - size / 2 - 1.5, mid - size / 2 - 1.5, size + 3, size + 3)
+            NSColor.windowBackgroundColor().setFill()
+            NSBezierPath.bezierPathWithOvalInRect_(ring).fill()
+            _hex(free.colour).setFill()
+            NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(x - size / 2, mid - size / 2, size, size)).fill()
+            font = _font(9, NSFontWeightSemibold)
+            draw_text(free.initial, x - size / 2, mid - _line(font) / 2, size, font, NSColor.whiteColor(),
+                      NSTextAlignmentCenter)
+
+
+def capacity_view(capacity: menu_model.Capacity) -> CapacityView:
+    return CapacityView.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, CapacityView.HEIGHT)).setup(capacity)
 
 
 def compact_row(block: menu_model.Block) -> CompactRow:

@@ -61,7 +61,7 @@ If your shell can't find `smartswap`, run `uv tool update-shell` and open a new 
 <tr>
 <td width="33%" valign="top"><b>Every account at a glance</b><br>5-hour, weekly and per-model usage for each account, in green, orange and red, with the time until each resets.</td>
 <td width="33%" valign="top"><b>Switch in one click</b><br>Click an account and Claude Code moves to it. Open windows pick it up by themselves, with no restart.</td>
-<td width="33%" valign="top"><b>Never hit a limit mid-task</b><br>Auto-switch moves to another account before the one you're using runs out.</td>
+<td width="33%" valign="top"><b>Never hit a limit mid-task</b><br>Smart-Swap sees the limit coming at your current pace and moves you before it arrives.</td>
 </tr>
 <tr>
 <td valign="top"><b>Sound alerts</b><br>A chime, a Mac sound or a spoken alert when usage reaches your levels or an account is free again.</td>
@@ -69,6 +69,20 @@ If your shell can't find `smartswap`, run `uv tool update-shell` and open a new 
 <td valign="top"><b>Logins stay private</b><br>Kept in the macOS Keychain, never printed, and sent only to Anthropic.</td>
 </tr>
 </table>
+
+## It thinks ahead
+
+<img src="docs/images/menu-cards-light.png" width="330" align="right" alt="The Cards menu: Work runs out in about 32 minutes at this pace, Personal should be used first because its room resets in 24 minutes, and a timeline shows Client frees up in 41 minutes.">
+
+- **Knows when you'll run out.** It measures how fast you're using an account and says *5-hour runs out in ~32 min at this pace*: orange, or red under half an hour.
+- **Moves before the limit.** Auto-switch moves you when your pace says the limit is about 10 minutes away, not only once it's reached.
+- **Catches a limit the moment it happens.** When Claude Code says *You've hit your session limit*, Smart-Swap switches within seconds and tells you to type `continue`. With auto-switch off, it tells you which account has room instead.
+- **Uses room before it's lost.** When another account's 5-hour window resets soon with room left, **Best account** picks it first, and its card says *Use it first*.
+- **Shows when accounts free up.** When an account is at its limit, a timeline shows when each one can be used again.
+- **Explains itself.** Every switch says why, for example *Switched to Personal: Work's 5-hour reached 91%*. **Recent switches** lists the reasons, and the auto-switch row counts how many times Smart-Swap kept you working this week.
+- **Lives in Claude Code's status line too.** See [below](#in-claude-codes-status-line).
+
+<br clear="right">
 
 ## Or switch yourself, in one click
 
@@ -109,11 +123,13 @@ Optional: turn on **Auto-switch** in the menu, and **Sound alerts** in **Setting
 |---|---|
 | **Claude accounts** · Updated … | When usage was last read. Status messages appear here, for example "Switched to account 2". |
 | **Account cards** | One per account: name, email and plan, the **Active** badge or **Switch**, and a bar per usage window with its percentage and reset time. Click a card to switch to that account. Cards also show **Disabled** or **In a terminal** when that applies. |
-| **Best account** | Switch to the enabled account with the highest priority, then the most room left. |
+| **Under each account** | *5-hour runs out in ~32 min at this pace* (orange, red under 30 minutes) when it would run out before it resets. *Use it first* (green) when its 5-hour room resets within 45 minutes with at least 20% left. |
+| **Frees up timeline** | Shown when an account is at its limit: when each one can be used again, on a track of the next 5 hours. |
+| **Best account** | Switch to the enabled account with the highest priority; within it, an account whose room would soon go unused, then the one with the most room left. |
 | **Next** | Switch to the next enabled account. |
 | **Update** | Read every account's usage now. |
-| **Auto-switch at 90%** | On or off. While on, Smart-Swap switches away from the active account when it reaches its limit. |
-| **Accounts ›** | **Next account with room** · **Sign in with another account…** · **Use Claude Code's current account** · **Paste a setup token…** · **Skip when switching ›** · **Forget an account ›** (asks first) · **Save the current login again** · **Recent switches ›** |
+| **Auto-switch at 90%** | On or off. While on, Smart-Swap switches away from the active account when it reaches its limit, or when your pace says it will within about 10 minutes, or as soon as Claude Code reports a limit. The line under it counts the times it kept you working this week. |
+| **Accounts ›** | **Next account with room** · **Sign in with another account…** · **Use Claude Code's current account** · **Paste a setup token…** · **Skip when switching ›** · **Forget an account ›** (asks first) · **Save the current login again** · **Recent switches ›** (each with its reason, for example `14:26  Work → Personal · 5-hour reached 91%`) |
 | **Settings ›** | See [Settings](#settings). |
 | **Quit Smart-Swap** | ⌘Q. |
 
@@ -124,7 +140,7 @@ Optional: turn on **Auto-switch** in the menu, and **Sound alerts** in **Setting
 | Menu style › | Cards, Compact, Rings | Cards |
 | Menu bar shows › | Account name (on/off) · No figures, 5-hour only, Weekly only, 5-hour and weekly · Model figures (on/off) | 5-hour and weekly, with model figures |
 | Read usage every › | 30 seconds, 1 minute, 5 minutes | 1 minute |
-| Auto-switch › | On (on/off) · At 80%, 90%, 95%, 98% | off, at 90% |
+| Auto-switch › | On (on/off) · At 80%, 90%, 95%, 98% · Also when Claude Code hits a limit (on/off) | off, at 90%, limits caught |
 | Sound alerts › | See [Sound alerts](#sound-alerts) | off |
 | Open at login | on, off | on |
 
@@ -157,9 +173,28 @@ smartswap best            # switch to the account with the most room left
 smartswap watch           # a live view of every account
 smartswap run 3           # run Claude Code as account 3 in this terminal only
 smartswap alerts on       # turn sound alerts on
+smartswap statusline      # one line for Claude Code's status line
 ```
 
 **[See every command →](docs/commands.md)**
+
+### In Claude Code's status line
+
+`smartswap statusline` prints one short line, in colour:
+
+```text
+⇄ Work  5h 72% · Week 38% · out in ~25 min
+```
+
+It reads only the figures the menu bar app already saved, so it is fast and adds no usage reads. To show it at the bottom of Claude Code, add this to `~/.claude/settings.json`:
+
+```json
+{
+  "statusLine": { "type": "command", "command": "~/.local/bin/smartswap statusline" }
+}
+```
+
+If you already have a status line, call `smartswap statusline` from your own script instead. Add `--plain` for no colours.
 
 ---
 
@@ -176,6 +211,7 @@ It is careful with your logins:
 - One change at a time: every switch takes a lock.
 - A login has one holder at a time. While `smartswap run` uses an account, that terminal holds its login, and Smart-Swap doesn't switch to it or renew it until the terminal closes.
 - Usage is read from the same Anthropic endpoint Claude Code uses, and shared between the menu, `watch` and `accounts`, so more views don't mean more reads.
+- To catch limits, it reads only the new lines Claude Code adds to its session files in `~/.claude/projects`, looking for the limit message. It never writes there.
 - Logins are never printed, logged, or sent anywhere except to Anthropic.
 
 ## Where Smart-Swap keeps things
@@ -183,7 +219,7 @@ It is careful with your logins:
 | What | Where |
 |---|---|
 | Saved logins | macOS Keychain, service `Smart-Swap`, one item per account |
-| Accounts, settings, history, folder links, latest usage figures | `~/Library/Application Support/Smart-Swap/` |
+| Accounts, settings, switch history, folder links, latest usage figures, the last 8 hours of usage readings (for the forecast) | `~/Library/Application Support/Smart-Swap/` |
 | Terminals run as another account | `~/Library/Application Support/Smart-Swap/run/` |
 | Claude Desktop windows per account | `~/Library/Application Support/Smart-Swap/desktop/` |
 | Smart-Swap's chimes | `~/Library/Application Support/Smart-Swap/sounds/` |

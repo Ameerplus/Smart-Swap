@@ -172,3 +172,22 @@ def test_figures_line_for_compact():
     assert mm.figures_line(block) == "5h 32% · Week 20% · Fable 7%"
     failed = mm.block(AccountUsage(Account(1, "u"), False, None, "Login expired."), NOW)
     assert mm.figures_line(failed) == "Login expired."
+
+
+def test_capacity_lists_accounts_at_their_limit_soonest_first():
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+
+    def usage(five, five_min, weekly, week_min=3 * 24 * 60):
+        return Usage([Window("5-hour", five, now + timedelta(minutes=five_min)),
+                      Window("Weekly", weekly, now + timedelta(minutes=week_min))])
+
+    items = [
+        AccountUsage(Account(1, "a", "a@x.example", "Work"), True, usage(95, 136, 40)),
+        AccountUsage(Account(2, "b", "b@x.example", "Client"), False, usage(92, 41, 74)),
+        AccountUsage(Account(3, "c", "c@x.example", "Spare"), False, usage(20, 100, 10)),  # not full
+        AccountUsage(Account(4, "d", "d@x.example", "Old"), False, usage(95, 30, 99, 600)),  # weekly frees it later
+    ]
+    cap = mm.capacity(items, 90, now)
+    assert [f.name for f in cap.frees] == ["Client", "Work", "Old"]
+    assert cap.text == "Client frees up in 41m · Work in 2h 16m · Old in 10h 0m"
+    assert mm.capacity(items[2:3], 90, now) is None

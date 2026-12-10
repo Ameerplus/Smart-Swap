@@ -260,3 +260,51 @@ def short_names(accounts) -> dict[int, str]:
         a.number: t if titles.count(t) == 1 else title_name(a)
         for a, t in zip(accounts, titles)
     }
+
+
+# The capacity timeline: when accounts at their limit can be used again.
+HORIZON_MINUTES = 5 * 60
+
+
+@dataclass
+class FreeUp:
+    name: str
+    initial: str
+    colour: str
+    minutes: float
+
+
+@dataclass
+class Capacity:
+    frees: list[FreeUp]  # soonest first
+    text: str  # for example `Client frees up in 41m · Work in 2h 16m`
+
+
+def free_at(usage: Usage, limit: float, now: datetime) -> datetime | None:
+    """When every window at `limit`% or more has reset, so the account can be
+    used again. None when it is under its limit, or a full window has no
+    reset time."""
+    full = [w for w in usage.live_windows(now) if w.percent >= limit]
+    if not full or any(w.resets_at is None for w in full):
+        return None
+    return max(w.resets_at for w in full)
+
+
+def capacity(items: list[AccountUsage], limit: float, now: datetime) -> Capacity | None:
+    """Accounts at their limit and when each frees up, or None when none is."""
+    names = short_names([item.account for item in items])
+    frees = []
+    for item in items:
+        if item.usage is None or item.account.disabled:
+            continue
+        at = free_at(item.usage, item.account.limit_or(limit), now)
+        if at is None:
+            continue
+        title = display_title(item.account)
+        frees.append(FreeUp(names[item.account.number], (title[:1] or "?").upper(),
+                            avatar_colour(item.account.number), (at - now).total_seconds() / 60))
+    if not frees:
+        return None
+    frees.sort(key=lambda f: f.minutes)
+    parts = [f"{f.name} {'frees up in ' if i == 0 else 'in '}{duration(f.minutes * 60)}" for i, f in enumerate(frees[:3])]
+    return Capacity(frees, " · ".join(parts))

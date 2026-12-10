@@ -54,8 +54,10 @@ The approved mock-up is `design/menu-design.html`, and the app icon is `design/A
 - **Menu style:** Cards (default), Compact or Rings, chosen in Settings. All show the same information.
 - **Cards:** a header ("Claude accounts", when usage was read, any status message), then one card per account: a coloured initial, the name (short name, organisation, or "Personal"), email and plan, an **Active** badge or **Switch**, and one line per usage window: label, a rounded bar (green under 70%, orange 70–89%, red 90% or more), the percentage and the time until it resets (said once when windows share it). Click a card to switch.
 - Below the accounts: **Best account**, **Next** and **Update** as buttons; the auto-switch switch ("Auto-switch at 90%"); **Accounts ›**, **Settings ›**, **Quit Smart-Swap**.
-- **Accounts ›:** Next account with room; Sign in with another account…; Use Claude Code's current account; Paste a setup token…; Skip when switching › (one item per account); Forget an account › (asks first); Save the current login again; Recent switches › (lines such as `3 → 1   2026-12-09 14:26`, newest first).
-- **Settings ›:** Menu style › (Cards, Compact, Rings); Menu bar shows › (Account name; No figures, 5-hour only, Weekly only, 5-hour and weekly; Model figures); Read usage every › (30 seconds, 1 minute, 5 minutes); Auto-switch › (On; At 80%, 90%, 95%, 98%); Sound alerts ›; Open at login.
+- **Accounts ›:** Next account with room; Sign in with another account…; Use Claude Code's current account; Paste a setup token…; Skip when switching › (one item per account); Forget an account › (asks first); Save the current login again; Recent switches › (a line with how many times Smart-Swap kept you working this week, then lines such as `14:26  Work → Personal  ·  5-hour reached 91%`, newest first).
+- **Settings ›:** Menu style › (Cards, Compact, Rings); Menu bar shows › (Account name; No figures, 5-hour only, Weekly only, 5-hour and weekly; Model figures); Read usage every › (30 seconds, 1 minute, 5 minutes); Auto-switch › (On; At 80%, 90%, 95%, 98%; Also when Claude Code hits a limit); Sound alerts ›; Open at login.
+- **Smart lines:** under an account's figures, *5-hour runs out in ~32 min at this pace* (orange; red within 30 minutes) when the pace over the last 45 minutes says it runs out before it resets, and *Use it first: 59% left, resets in ~24 min* (green) on another account whose 5-hour room would otherwise go unused. Compact shows them short after the name; Rings shows the forecast under the rings.
+- **Frees up timeline:** between the accounts and the buttons, only when an account is at its limit: "Client frees up in 41m · Work in 2h 16m", then a track of the next 5 hours with each account's initial where it frees up.
 
 ## Observed facts about Claude Code (version 2.1.332, this Mac, 2026-12-09)
 
@@ -135,6 +137,10 @@ How it was found: the app's code warns that signed builds ignore `CLAUDE_USER_DA
 ### Who else reads usage (found 2026-12-09, Claude Code 2.1.332)
 
 The installed binary reads the same usage endpoint itself ("fetchUtilization", including `?at_wall=1&skip_spend=1`) with the live login, and remembers each answer in memory for a while. With many Claude Code windows open on the active account, Anthropic's "too often" limit for that one login fills up, so Smart-Swap's reads of the active account are refused now and then, while the other accounts are not. Claude Code does not store the figures on disk, so Smart-Swap cannot reuse them. Smart-Swap waits as described in `usage_cache.py` and shows the last figures; it notes their age only once they are 5 minutes old.
+
+### Limit messages in Claude Code's session files (found 2026-12-10, Claude Code 2.1.332)
+
+When an account hits a limit, Claude Code adds an assistant line to the session's file in `~/.claude/projects/<folder>/<session>.jsonl` with `"isApiErrorMessage": true`, `"error": "rate_limit"`, `"apiErrorStatus": 429`, a `timestamp`, and the message as text, for example "You've hit your session limit · resets 4pm", "You've hit your weekly limit", "You've reached your Fable limit" or "You've hit your monthly spend limit". In 341 error lines on this Mac, every `rate_limit` line was a limit of this kind. Smart-Swap's limit catcher reads only lines added after it started, ignores lines older than 5 minutes, and ignores a line written within a minute after a switch, when a session may not have picked up the new login yet.
 
 ### Not yet confirmed
 

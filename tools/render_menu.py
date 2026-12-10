@@ -96,6 +96,9 @@ def views_for(style):
     else:
         out += [menu_views.card(b) for b in blocks]
     out.append(line())
+    capacity = menu_model.capacity(example_items(), 90, NOW)
+    if capacity is not None:
+        out += [menu_views.capacity_view(capacity), line()]
     if style == "compact":
         out += [text_row("Go to the best account"), text_row("Go to the next account"), text_row("Update usage now")]
     else:

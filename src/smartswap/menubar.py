@@ -239,7 +239,8 @@ LIMIT_POLL_SECONDS = 3
 
 def _limit_job(hit: limit_catcher.Hit) -> dict:
     """Claude Code said the active account hit a limit: move to the best other
-    account at once, and say what happened."""
+    account at once and say what happened. With auto-switch off, only say
+    which account has room."""
     last = next(iter(history.load()), None)
     if last is not None and hit.at < last.at + timedelta(seconds=LIMIT_GRACE_SECONDS):
         return {}
@@ -252,6 +253,10 @@ def _limit_job(hit: limit_catcher.Hit) -> dict:
     if target is None:
         message = f"{who} {hit.reason()}. Every other account is at its limit too."
         said = [message] if "all_full" in settings.alert_events else []
+        return {"message": message, "alerts": said, **gathered}
+    if not settings.auto_switch:  # the person switches by hand: say so, do not move
+        message = f"{who} {hit.reason()}. {display_title(target)} has room: click it to switch."
+        said = [message] if "switched" in settings.alert_events else []
         return {"message": message, "alerts": said, **gathered}
     done = switch.switch_to(keychain.default_keychain(), target.uuid, hit.reason(), history.LIMIT)
     message = f"{who} {hit.reason()}. Switched to {display_title(done.target)}. Type “continue” in Claude Code."
@@ -493,6 +498,10 @@ class Controller(NSObject):
         if not self.items and self.updated_at is not None:
             self.item(menu, grey_title("No saved accounts yet. Use Accounts › Sign in with another account…"))
         menu.addItem_(NSMenuItem.separatorItem())
+        capacity = menu_model.capacity(self.items, self.settings.limit, now)
+        if capacity is not None:
+            self.view_item(menu, menu_views.capacity_view(capacity))
+            menu.addItem_(NSMenuItem.separatorItem())
         if style == STYLE_COMPACT:
             for title, action, symbol in (
                 ("Go to the best account", "switchBest:", "star"),
@@ -570,7 +579,7 @@ class Controller(NSObject):
         for percent in sorted(set(LIMIT_CHOICES) | {s.limit}):
             self.item(auto, f"At {percent}%", "setLimit:", percent, state=s.limit == percent)
         auto.addItem_(NSMenuItem.separatorItem())
-        self.item(auto, "When Claude Code hits a limit", "toggleCatchLimits:", state=s.catch_limits)
+        self.item(auto, "Also when Claude Code hits a limit", "toggleCatchLimits:", state=s.catch_limits)
         self.build_alerts(self.submenu(menu, "Sound alerts"))
         menu.addItem_(NSMenuItem.separatorItem())
         self.item(menu, "Open at login", "toggleLogin:", state=login_item.is_on())

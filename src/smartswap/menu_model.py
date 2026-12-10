@@ -362,6 +362,7 @@ TIPS = {
     "Compact": "One slim row per account, like the Wi-Fi menu.",
     "Rings": "Large rings for the active account, small rings for the others.",
     "Menu bar shows": "What appears next to the ⇄ icon at the top of the screen.",
+    "Usage ring": "A ring around the icon that fills as the active account's usage grows.",
     "Account name": "Show the active account's name next to the icon.",
     "No figures": "Show only the icon.",
     "5-hour only": "Show the 5-hour usage figure.",

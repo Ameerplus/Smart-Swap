@@ -51,6 +51,7 @@ Messages are short and plain. Errors say what happened and what to do next.
 The approved mock-up is `design/menu-design.html`, and the app icon is `design/AppIcon.icns`.
 
 - **Title:** a thin-line ⇄ symbol drawn as an image, then the active account's figures, for example `18% · 22% · Fable 25%`. All three figures stay.
+- **Usage ring (default on, Menu bar shows › Usage ring):** a thin ring around smaller ⇄ arrows fills with the highest live figure, green under 70%, orange 70–89%, red 90% or more; the arrows turn while Smart-Swap switches. With the ring off, the icon follows the colour rule below.
 - **Icon colour:** the highest of the active account's live figures (5-hour, weekly, every per-model one) decides it. Under 70%: plain template image, so macOS colours it like other menu bar icons. 70–89%: orange. 90% or more: red. A figure whose reset time has passed does not count.
 - **Menu style:** Cards (default), Compact or Rings, chosen in Settings. All show the same information.
 - **Cards:** a header ("Claude accounts", when usage was read, any status message), then one card per account: a coloured initial, the name (short name, organisation, or "Personal"), email and plan, an **Active** badge or **Switch**, and one line per usage window: label, a rounded bar (green under 70%, orange 70–89%, red 90% or more), the percentage and the time until it resets (said once when windows share it). Click a card to switch.
@@ -135,6 +136,8 @@ Known limit: a run folder has its own connector (MCP) logins, so connectors that
 ### Claude Desktop windows per account (measured 2026-12-09, Claude Desktop 18.35363.2)
 
 How it was found: the app's code warns that signed builds ignore `CLAUDE_USER_DATA_DIR`. How it was confirmed: `open -n -a Claude --args --user-data-dir=<folder>` started a separate copy that filled the new folder and showed the sign-in screen ("Get started"). The default Claude Desktop was not used.
+
+Known limit (seen 2026-12-10): signing in there through the browser did not finish. The browser hands the result back with a `claude://` link, and macOS gives that link to one copy of the app, not to the window that asked. The app's log showed the sign-in start in the browser and a login callback being ignored as a repeat. Not yet tried: signing in while the extra window is the only Claude Desktop running.
 
 ### Who else reads usage (found 2026-12-09, Claude Code 2.1.332)
 

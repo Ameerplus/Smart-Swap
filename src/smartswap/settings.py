@@ -60,12 +60,14 @@ class Settings:
     quiet_hours: str = ""
     # Switch as soon as Claude Code says the active account hit a limit.
     catch_limits: bool = True
+    # A ring around the menu bar icon that fills with the highest figure.
+    show_ring: bool = True
 
     @classmethod
     def load(cls) -> "Settings":
         data = read_json(paths.settings_file(), default={}) or {}
         settings = cls()
-        for key in ("auto_switch", "catch_limits", "show_name", "show_models"):
+        for key in ("auto_switch", "catch_limits", "show_ring", "show_name", "show_models"):
             if isinstance(data.get(key), bool):
                 setattr(settings, key, data[key])
         if isinstance(data.get("limit"), int) and 1 <= data["limit"] <= 100:

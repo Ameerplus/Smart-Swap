@@ -11,6 +11,7 @@ until it closes. What to show comes from `menu_model`, which has the tests.
 """
 
 import fcntl
+import math
 from pathlib import Path
 import json
 import os
@@ -40,6 +41,7 @@ from AppKit import (
     NSForegroundColorAttributeName,
     NSImage,
     NSImageLeft,
+    NSMakeRect,
     NSMenu,
     NSMenuItem,
     NSModalResponseOK,
@@ -115,27 +117,67 @@ def _rgb(rgb: tuple[int, int, int]) -> NSColor:
     return NSColor.colorWithSRGBRed_green_blue_alpha_(r / 255, g / 255, b / 255, 1.0)
 
 
-def icon_image(level: str) -> NSImage:
-    """The ⇄ symbol. Plain level: a template image macOS colours itself."""
+def _arrows(scale: float, centre: float, angle: float = 0.0) -> list:
+    """The ⇄ strokes as paths, scaled from the 24-unit grid around `centre`
+    and turned by `angle` degrees."""
+    turn = math.radians(angle)
+    cos, sin = math.cos(turn), math.sin(turn)
+
+    def point(x, y):
+        dx, dy = (x - 12) * scale, (y - 12) * scale
+        return (centre + dx * cos - dy * sin, centre + dx * sin + dy * cos)
+
+    paths = []
+    for stroke in ARROW_STROKES:
+        path = NSBezierPath.bezierPath()
+        path.setLineCapStyle_(NSRoundLineCapStyle)
+        path.setLineJoinStyle_(NSRoundLineJoinStyle)
+        first, *rest = stroke
+        path.moveToPoint_(point(*first))
+        for x, y in rest:
+            path.lineToPoint_(point(x, y))
+        paths.append(path)
+    return paths
+
+
+def icon_image(level: str, percent: float | None = None, ring: bool = False, angle: float = 0.0) -> NSImage:
+    """The ⇄ symbol. Without the ring: a template image macOS colours itself
+    under 70%, orange or red above. With the ring (Menu bar shows › Usage
+    ring): a thin ring around smaller arrows fills with `percent` in green,
+    orange or red; the arrows turn by `angle` while switching."""
     colour = ICON_COLOURS.get(level)
-    scale = ICON_POINTS / 24
+    centre = ICON_POINTS / 2
 
     def draw(rect):
-        (_rgb(colour) if colour else NSColor.blackColor()).setStroke()
-        for stroke in ARROW_STROKES:
-            path = NSBezierPath.bezierPath()
-            path.setLineWidth_(1.7 * scale)
-            path.setLineCapStyle_(NSRoundLineCapStyle)
-            path.setLineJoinStyle_(NSRoundLineJoinStyle)
-            (x, y), *rest = stroke
-            path.moveToPoint_((x * scale, y * scale))
-            for x, y in rest:
-                path.lineToPoint_((x * scale, y * scale))
+        if not ring:
+            (_rgb(colour) if colour else NSColor.blackColor()).setStroke()
+            for path in _arrows(ICON_POINTS / 24, centre, angle):
+                path.setLineWidth_(1.7 * ICON_POINTS / 24)
+                path.stroke()
+            return True
+        radius, width = centre - 1.2, 1.7
+        track = NSBezierPath.bezierPathWithOvalInRect_(
+            NSMakeRect(centre - radius, centre - radius, 2 * radius, 2 * radius))
+        track.setLineWidth_(width)
+        NSColor.labelColor().colorWithAlphaComponent_(0.25).setStroke()
+        track.stroke()
+        share = max(0.0, min(percent or 0.0, 100.0)) / 100
+        if share > 0:
+            arc = NSBezierPath.bezierPath()
+            arc.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise_(
+                (centre, centre), radius, -90, -90 + 360 * share, False)
+            arc.setLineWidth_(width)
+            arc.setLineCapStyle_(NSRoundLineCapStyle)
+            _rgb(METER_COLOURS[level]).setStroke()
+            arc.stroke()
+        NSColor.labelColor().setStroke()
+        for path in _arrows(0.4, centre, angle):
+            path.setLineWidth_(1.35)
             path.stroke()
         return True
 
     image = NSImage.imageWithSize_flipped_drawingHandler_((ICON_POINTS, ICON_POINTS), True, draw)
-    image.setTemplate_(colour is None)
+    image.setTemplate_(not ring and colour is None)
     return image
 
 
@@ -332,6 +374,8 @@ class Controller(NSObject):
         self.signing_in = False
         self.catching = False
         self.settings = Settings.load()
+        self.icon_state = (menu_model.OK, None)
+        self.icon_angle = 0.0
         self.refresh_timer = None
         self.worker = Worker(self.deliver)
         return self
@@ -340,7 +384,7 @@ class Controller(NSObject):
     def start(self):
         self.status_item = NSStatusBar.systemStatusBar().statusItemWithLength_(NSVariableStatusItemLength)
         button = self.status_item.button()
-        button.setImage_(icon_image(menu_model.OK))
+        button.setImage_(icon_image(menu_model.OK, None, self.settings.show_ring))
         button.setImagePosition_(NSImageLeft)
         button.setTitle_("")
         self.menu = NSMenu.alloc().init()
@@ -411,13 +455,20 @@ class Controller(NSObject):
         self.rebuild_when_closed()
 
     @objc.python_method
+    def draw_icon(self):
+        level, percent = self.icon_state
+        image = icon_image(level, percent, self.settings.show_ring, self.icon_angle)
+        self.status_item.button().setImage_(image)
+
+    @objc.python_method
     def update_status(self):
         now = _now()
         usage = menu_model.active_usage(self.items)
         active = next((item.account for item in self.items if item.active), None)
         name = menu_model.title_name(active) if self.settings.show_name else ""
+        self.icon_state = (menu_model.icon_level(usage, now), None if usage is None else usage.highest(now))
+        self.draw_icon()
         button = self.status_item.button()
-        button.setImage_(icon_image(menu_model.icon_level(usage, now)))
         if self.updated_at is None:
             button.setTitle_("")
             return
@@ -581,6 +632,7 @@ class Controller(NSObject):
         for value, label in STYLE_CHOICES:
             self.item(style, label, "setMenuStyle:", value, state=s.menu_style == value)
         bar = self.submenu(menu, "Menu bar shows")
+        self.item(bar, "Usage ring", "toggleShowRing:", state=s.show_ring)
         self.item(bar, "Account name", "toggleShowName:", state=s.show_name)
         bar.addItem_(NSMenuItem.separatorItem())
         for mode, label in TITLE_CHOICES:
@@ -785,6 +837,9 @@ class Controller(NSObject):
             return f"Removed account {removed.label}."
 
         self.run_job(_action_job(action), "Removing…")
+
+    def toggleShowRing_(self, sender):
+        self.change_settings(show_ring=not self.settings.show_ring)
 
     def toggleShowName_(self, sender):
         self.change_settings(show_name=not self.settings.show_name)

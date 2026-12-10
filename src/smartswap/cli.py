@@ -347,6 +347,7 @@ def cmd_desktop(args: argparse.Namespace) -> int:
         raise StoreError(str(error)) from None
     if first:
         print(f"Opened Claude Desktop for account {account.label}. Sign in to {account.email or 'that account'} there once.")
+        print("Known limit: a sign-in that goes through the browser returns to the main Claude Desktop, so it may not finish in this window.")
     else:
         print(f"Opened Claude Desktop for account {account.label}.")
     return 0

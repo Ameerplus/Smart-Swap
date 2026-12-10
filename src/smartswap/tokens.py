@@ -30,7 +30,7 @@ def add_token(keychain: Keychain, token: str, email: str | None = None, name: st
     if not token.startswith(TOKEN_PREFIX):
         raise StoreError("That does not look like a token from `claude setup-token`. It starts with sk-ant-oat.")
     uuid = ID_PREFIX + hashlib.sha256(token.encode()).hexdigest()[:12]
-    block = {"accountUuid": uuid, "emailAddress": email or f"setup-token-{uuid[len(ID_PREFIX):][:6]}@token.local"}
+    block = {"accountUuid": uuid, "emailAddress": email or f"token-{uuid[len(ID_PREFIX):][:6]}@smart-swap.invalid"}
     expires = int(time.time() * 1000 + YEAR_MS)
     oauth = {
         "accessToken": token,

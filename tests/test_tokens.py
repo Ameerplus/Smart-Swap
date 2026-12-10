@@ -14,7 +14,7 @@ def test_add_token_makes_its_own_account(claude_home, kc):
     result = tokens.add_token(kc, TOKEN + "\n", name="ci")
     account = result.account
     assert result.created and tokens.is_token_account(account.uuid) and account.name == "ci"
-    assert account.email.endswith("@token.local")
+    assert account.email.endswith("@smart-swap.invalid")  # .invalid: reserved, never a real address
     saved = store.load_login(kc, account.uuid)
     assert saved["accessToken"] == TOKEN and saved["refreshToken"] == "" and saved["scopes"] == ["user:inference"]
     assert tokens.add_token(kc, TOKEN).created is False  # the same token is the same account

@@ -77,7 +77,7 @@ Your Claude Code settings, skills, plugins and history are shared with these ter
 
 | Command | Does |
 |---|---|
-| `smartswap desktop [<account>]` | Open a Claude Desktop window of its own for that account (sign in to it there once), or list them. |
+| `smartswap desktop [<account>]` | Open a Claude Desktop window of its own for that account (sign in to it there once), or list them. Known limit: a sign-in that goes through the browser returns to the main Claude Desktop, so it may not finish in the new window. |
 | `smartswap tokens [--hours N]` | Tokens sent and received per prompt on this Mac, from Claude Code's own records. Default: the last 24 hours. |
 | `smartswap export <file> [--account ACCOUNT]` | Save accounts, with their logins, to a file only you can read. Keep it private and delete it when done. |
 | `smartswap import <file> [--force]` | Add accounts from an export file. `--force` replaces accounts that are already saved. |

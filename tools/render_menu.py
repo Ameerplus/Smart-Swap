@@ -94,6 +94,9 @@ def line():
 def views_for(style):
     blocks = menu_model.blocks(example_items(), NOW)
     out = [menu_views.header("Updated just now", None)]
+    runway = menu_model.runway(example_items(), NOW)
+    if runway is not None:
+        out.append(menu_views.runway_view(runway))
     if style == "rings":
         out.append(menu_views.rings_active(blocks[0]))
         out.append(menu_views.section_label("Other accounts"))

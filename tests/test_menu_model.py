@@ -269,3 +269,22 @@ def test_trend_needs_enough_readings():
     assert [p for _, p in points] == [10, 20, 30] and points[-1][0] == 1.0
     assert mm.trend_points(readings[-2:], "5-hour", now) == []
     assert mm.trend_points(readings, "Weekly", now) == []
+
+
+def test_runway_adds_up_every_account():
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+
+    def item(n, weekly, days_left):
+        acc = Account(n, f"u{n}", f"{n}@x.example", f"A{n}")
+        return AccountUsage(acc, n == 1, Usage([Window("Weekly", weekly, now + timedelta(days=days_left))]))
+
+    # 50% in 5 days (10% a day) plus 20% in 3 days (~7% a day); 2 days to the first reset.
+    light = mm.runway([item(1, 50, 2), item(2, 20, 4)], now)
+    assert light.level == mm.OK and light.headline.startswith("You will make it to the reset")
+    assert light.detail == "2 accounts, 130% room left · using ~17% a day"
+    heavy = mm.runway([item(1, 95, 2), item(2, 90, 2)], now)
+    assert heavy.level == mm.OUT and heavy.headline.startswith("Runs out")
+    assert 0 < heavy.mark <= 1 and len(heavy.segments) == 2
+    assert mm.runway([item(1, 50, 2)], now) is None  # one account: nothing to add up
+    fresh = mm.runway([item(1, 1, 6.9), item(2, 1, 6.9)], now)
+    assert fresh.headline == "Plenty of room this week"

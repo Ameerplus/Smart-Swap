@@ -868,6 +868,57 @@ def other_row(block: menu_model.Block) -> OtherRow:
     return OtherRow.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, OtherRow.HEIGHT)).setup(block)
 
 
+class RunwayView(NSView):
+    """The combined runway: will all accounts together last until the weekly
+    reset at this week's pace? A sentence, a line of figures, and a bar of
+    each account's room in its colour, with a mark at what the rest of the
+    week needs."""
+
+    @objc.python_method
+    def setup(self, runway: menu_model.Runway):
+        self.runway = runway
+        return self
+
+    @staticmethod
+    def height_for(runway: menu_model.Runway) -> float:
+        width = WIDTH - 2 * PAD - 16
+        return (8 + 14 + wrapped_height(runway.headline, width, _font(12.5, NSFontWeightSemibold))
+                + 2 + wrapped_height(runway.detail, width, _font(11)) + 8 + 8 + 10)
+
+    def isFlipped(self):
+        return True
+
+    def drawRect_(self, rect):
+        runway = self.runway
+        width = self.bounds().size.width
+        box = NSMakeRect(INSET + 5, 2, width - 2 * INSET - 10, self.bounds().size.height - 4)
+        shape = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(box, 9, 9)
+        NSColor.labelColor().colorWithAlphaComponent_(0.05).setFill()
+        shape.fill()
+        left, inner = PAD + 8, width - 2 * PAD - 16
+        draw_text("THIS WEEK, ALL ACCOUNTS", left, 8, inner, _font(10, NSFontWeightSemibold), NSColor.secondaryLabelColor())
+        y = 22 + draw_wrapped(runway.headline, left, 22, inner, _font(12.5, NSFontWeightSemibold), text_tone(runway.level))
+        y += 2 + draw_wrapped(runway.detail, left, y + 2, inner, _font(11), NSColor.secondaryLabelColor()) + 8
+        track = NSMakeRect(left, y, inner, 7)
+        NSColor.labelColor().colorWithAlphaComponent_(0.12).setFill()
+        NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(track, 3.5, 3.5).fill()
+        x, grow = left, eased()
+        for colour, share in runway.segments:
+            part = inner * share * grow
+            if part > 0.5:
+                _hex(colour).setFill()
+                NSBezierPath.fillRect_(NSMakeRect(x, y, max(part - 1.5, 0.5), 7))
+            x += part
+        if runway.mark is not None:
+            NSColor.labelColor().setFill()
+            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
+                NSMakeRect(left + inner * runway.mark * grow - 1, y - 4, 2, 15), 1, 1).fill()
+
+
+def runway_view(runway: menu_model.Runway) -> RunwayView:
+    return RunwayView.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, RunwayView.height_for(runway))).setup(runway)
+
+
 def compact_row(block: menu_model.Block) -> CompactRow:
     return CompactRow.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, CompactRow.HEIGHT)).setup(block)
 

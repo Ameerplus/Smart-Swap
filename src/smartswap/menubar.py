@@ -559,6 +559,9 @@ class Controller(NSObject):
         style = self.settings.menu_style
         blocks = menu_model.blocks(self.items, now, self.settings.limit)
         self.view_item(menu, menu_views.header(menu_model.updated_text(seconds_ago), self.message))
+        runway = menu_model.runway(self.items, now)
+        if runway is not None:
+            self.view_item(menu, menu_views.runway_view(runway), tip=menu_model.RUNWAY_TIP)
         if style == STYLE_RINGS:
             active = [b for b in blocks if b.active]
             others = [b for b in blocks if not b.active]

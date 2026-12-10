@@ -8,7 +8,7 @@ whose reset time has passed does not count.
 
 import time
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import choose, forecast
 from .display_time import duration
@@ -477,6 +477,8 @@ TIPS = {
 }
 CARD_TIP = "Click to switch Claude Code to this account."
 ACTIVE_CARD_TIP = "Claude Code is using this account."
+RUNWAY_TIP = ("All your accounts' weekly room added up, against this week's pace. "
+              "The mark shows what you need until the first weekly reset.")
 TIMELINE_TIP = "When accounts at their limit can be used again, over the next 5 hours."
 
 
@@ -487,3 +489,65 @@ def auto_tip(limit: int) -> str:
 
 def limit_tip(percent: int) -> str:
     return f"Auto-switch moves you when an account reaches {percent}%."
+
+
+# The combined runway: all accounts' weekly room against this week's pace.
+WEEK_SECONDS = 7 * 24 * 3600
+MIN_ELAPSED_SECONDS = 24 * 3600  # a week this young has no steady pace yet
+
+
+@dataclass
+class Runway:
+    headline: str
+    detail: str
+    level: str  # OK: lasts past the reset; OUT: runs out before it
+    segments: list  # (avatar colour, share of the bar) per account, in order
+    mark: float | None  # share of the bar needed until the reset
+
+
+def _when(at: datetime, now: datetime, exact: bool = False) -> str:
+    """For example `Fri 10am`, or `today 3pm`, in local time. A guess
+    (not `exact`) is rounded to the hour."""
+    local, today = at.astimezone(), now.astimezone().date()
+    if not exact:
+        local = (local + timedelta(minutes=30)).replace(minute=0, second=0, microsecond=0)
+    hour = local.strftime("%-I%p").lower() if local.minute == 0 else local.strftime("%-I:%M%p").lower()
+    day = "today" if local.date() == today else local.strftime("%a")
+    return f"{day} {hour}"
+
+
+def runway(items: list[AccountUsage], now: datetime) -> Runway | None:
+    """Will all enabled accounts together last until the first weekly reset,
+    at this week's pace? Each account's pace is its weekly figure over the
+    time since its week began. None with fewer than two accounts to add up."""
+    weekly = []
+    for item in items:
+        if item.usage is None or item.account.disabled:
+            continue
+        week = next((w for w in item.usage.live_windows(now) if w.label == WEEKLY and w.resets_at), None)
+        if week is not None:
+            weekly.append((item, week))
+    if len(weekly) < 2:
+        return None
+    room = sum(100 - w.percent for _, w in weekly)
+    per_second = 0.0
+    for _, w in weekly:
+        elapsed = WEEK_SECONDS - (w.resets_at - now).total_seconds()
+        if elapsed >= MIN_ELAPSED_SECONDS:
+            per_second += w.percent / elapsed
+    reset = min(w.resets_at for _, w in weekly)
+    to_reset = (reset - now).total_seconds()
+    whole = 100 * len(weekly)
+    segments = [(avatar_colour(i.account.number), (100 - w.percent) / whole) for i, w in weekly]
+    count = f"{len(weekly)} accounts, {round(room)}% room left"
+    if per_second <= 0:
+        return Runway("Plenty of room this week", count, OK, segments, None)
+    needed = per_second * to_reset
+    per_day = f"using ~{round(per_second * 86400)}% a day"
+    mark = min(needed / whole, 1.0)
+    if needed <= room:
+        return Runway(f"You will make it to the reset, {_when(reset, now, exact=True)}",
+                      f"{count} · {per_day}", OK, segments, mark)
+    out = now + timedelta(seconds=room / per_second)
+    return Runway(f"Runs out {_when(out, now)}, before the reset {_when(reset, now, exact=True)}",
+                  f"{count} · {per_day}", OUT, segments, mark)

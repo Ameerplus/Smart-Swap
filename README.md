@@ -313,3 +313,7 @@ uv run smartswap --help
 ```
 
 The tests never touch the real Keychain, the real home folder or the network. `SPEC.md` records how Claude Code behaves and how each fact was measured. The pictures in `docs/images` are drawn with example accounts by `uv run python tools/render_menu.py docs/images`.
+
+## License
+
+[MIT](LICENSE). Smart-Swap is not made by or affiliated with Anthropic.

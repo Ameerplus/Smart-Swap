@@ -1,8 +1,8 @@
 """Native views for the Cards menu style (the user's design, design/menu-design.html).
 
 Each view is drawn with system colours, so it follows light and dark mode and
-the person's accent colour. Account cards draw their own highlight, as AppKit
-asks of views in menu items, and close the menu before they act.
+the person's accent colour. Account rows draw their own highlight, as AppKit asks of views in menu
+items, and keep the menu open with a spinner while they switch.
 """
 
 import math
@@ -203,20 +203,6 @@ def forecast_colour(block, dim=False) -> NSColor:
     return tone(menu_model.OUT if block.urgent else menu_model.LOW, 0.6 if dim else 1.0)
 
 
-def _close_and_send(view) -> None:
-    """Close the menu, then send the item's action, as a normal item would."""
-    item = view.enclosingMenuItem()
-    if item is None or not item.isEnabled():
-        return
-    menu = item.menu()
-    while menu is not None and menu.supermenu() is not None:
-        menu = menu.supermenu()
-    if menu is not None:
-        menu.cancelTracking()
-    if item.action():
-        NSApp.sendAction_to_from_(item.action(), item.target(), item)
-
-
 class HeaderView(NSView):
     """"Claude accounts" and when usage was read, then any status message."""
 
@@ -409,13 +395,14 @@ def _ring(cx, cy, radius, width, percent, level, dim=False) -> None:
 
 class CompactRow(NSView):
     """Compact style: one slim row per account, like the Wi-Fi menu. The
-    active account is filled with the accent colour."""
+    active account is filled with the accent colour. Bars and figures fill in
+    as the menu opens; a click shows a spinner until the switch is done."""
 
     HEIGHT = 40.0
 
     @objc.python_method
     def setup(self, block: menu_model.Block):
-        self.block = block
+        self.block, self.switching = block, False
         return self
 
     def isFlipped(self):
@@ -428,7 +415,7 @@ class CompactRow(NSView):
         block = self.block
         width = self.bounds().size.width
         item = self.enclosingMenuItem()
-        hovered = item is not None and item.isHighlighted() and not block.active
+        hovered = (item is not None and item.isHighlighted() and not block.active) or self.switching
         row = NSMakeRect(INSET, 1, width - 2 * INSET, self.HEIGHT - 2)
         if block.active:
             NSColor.controlAccentColor().setFill()
@@ -456,7 +443,12 @@ class CompactRow(NSView):
                       NSColor.whiteColor() if on_accent else colour)
         elif suffix and suffix != block.title:
             draw_text(f"  ·  {suffix}", text_x + title_w, 5, text_w - title_w, _font(11), mute)
-        draw_text(menu_model.figures_line(block), text_x, 21, text_w, _font(11, digits=True), mute)
+        grow = eased()
+        figures = (" · ".join(f"{menu_model.SHORT_LABELS.get(m.label, m.label)} {round(m.percent * grow)}%"
+                              for m in block.meters) if block.meters else block.message or "")
+        draw_text(figures, text_x, 21, text_w, _font(11, digits=True), mute)
+        if self.switching:
+            _spinner(right - bars_w - 12, self.HEIGHT / 2)
 
         y = (self.HEIGHT - (3 * 4 + 2 * 3)) / 2
         for meter in block.meters[:3]:
@@ -464,7 +456,7 @@ class CompactRow(NSView):
             (NSColor.whiteColor().colorWithAlphaComponent_(0.35) if on_accent
              else NSColor.labelColor().colorWithAlphaComponent_(0.12)).setFill()
             NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(track, 2, 2).fill()
-            share = max(0.0, min(meter.percent, 100.0)) / 100
+            share = max(0.0, min(meter.percent, 100.0)) / 100 * grow
             if share > 0:
                 if on_accent:
                     NSColor.whiteColor().setFill()
@@ -476,12 +468,12 @@ class CompactRow(NSView):
             y += 7
 
     def mouseUp_(self, event):
-        if not self.block.active:
-            _close_and_send(self)
+        _switch_in_place(self)
 
 
 class RingsActive(NSView):
-    """Rings style: the active account large, a ring per window."""
+    """Rings style: the active account large, a ring per window. Rings and
+    figures fill in as the menu opens; it glows red from GLOW_FROM%."""
 
     HEIGHT = 116.0
 
@@ -494,6 +486,9 @@ class RingsActive(NSView):
         self.block = block
         return self
 
+    def glows(self) -> bool:
+        return (self.block.top_percent or 0) >= GLOW_FROM
+
     def isFlipped(self):
         return True
 
@@ -502,8 +497,10 @@ class RingsActive(NSView):
         width = self.bounds().size.width
         NSColor.controlAccentColor().colorWithAlphaComponent_(0.10).setFill()
         height = self.bounds().size.height
-        NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
-            NSMakeRect(INSET, 1, width - 2 * INSET, height - 2), 9, 9).fill()
+        shape = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
+            NSMakeRect(INSET, 1, width - 2 * INSET, height - 2), 9, 9)
+        shape.fill()
+        _glow(shape, block.top_percent)
         right = width - PAD
         _avatar(block, PAD, TOP + 1, AVATAR)
         badge_w = text_width(block.badge, _font(10.5, NSFontWeightSemibold)) + 16
@@ -518,11 +515,12 @@ class RingsActive(NSView):
         meters = block.meters[:3]
         column = (width - 2 * PAD) / len(meters)
         radius, top = 18.0, TOP + AVATAR + 10
+        grow = eased()
         for index, meter in enumerate(meters):
             cx = PAD + column * index + column / 2
-            _ring(cx, top + radius, radius, 5, meter.percent, meter.level)
+            _ring(cx, top + radius, radius, 5, meter.percent * grow, meter.level)
             figure_font = _font(11, NSFontWeightSemibold, True)
-            draw_text(meter.figure, cx - radius, top + radius - _line(figure_font) / 2, 2 * radius, figure_font,
+            draw_text(f"{round(meter.percent * grow)}%", cx - radius, top + radius - _line(figure_font) / 2, 2 * radius, figure_font,
                       NSColor.labelColor(), NSTextAlignmentCenter)
             draw_text(meter.label, cx - column / 2, top + 2 * radius + 4, column, _font(11, NSFontWeightMedium),
                       NSColor.labelColor(), NSTextAlignmentCenter)
@@ -536,13 +534,14 @@ class RingsActive(NSView):
 
 
 class RingsRow(NSView):
-    """Rings style: another account as one row with small rings."""
+    """Rings style: another account as one row with small rings, which fill in
+    as the menu opens. A click shows a spinner until the switch is done."""
 
     HEIGHT = 38.0
 
     @objc.python_method
     def setup(self, block: menu_model.Block):
-        self.block = block
+        self.block, self.switching = block, False
         return self
 
     def isFlipped(self):
@@ -555,7 +554,7 @@ class RingsRow(NSView):
         block = self.block
         width = self.bounds().size.width
         item = self.enclosingMenuItem()
-        if item is not None and item.isHighlighted():
+        if self.switching or (item is not None and item.isHighlighted()):
             NSColor.controlAccentColor().colorWithAlphaComponent_(0.16).setFill()
             NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
                 NSMakeRect(INSET, 1, width - 2 * INSET, self.HEIGHT - 2), 7, 7).fill()
@@ -564,8 +563,12 @@ class RingsRow(NSView):
         right = width - PAD
         size = 22.0
         _avatar(block, PAD, (self.HEIGHT - size) / 2, size, dim=dim)
-        badge_w = text_width(block.badge, _font(10.5, NSFontWeightMedium)) + 16
-        _pill(block.badge, right, self.HEIGHT / 2, filled=False)
+        label = "Switching" if self.switching else block.badge
+        badge_w = text_width(label, _font(10.5, NSFontWeightMedium)) + 16
+        _pill(label, right, self.HEIGHT / 2, filled=False)
+        if self.switching:
+            _spinner(right - badge_w - 10, self.HEIGHT / 2)
+            badge_w += 16
         ring_r, gap = 7.5, 5.0
         rings_w = 3 * (2 * ring_r + 3) + 2 * gap
         rings_right = right - badge_w - 10
@@ -581,12 +584,11 @@ class RingsRow(NSView):
                       NSColor.secondaryLabelColor())
         x = rings_right - rings_w + ring_r + 1.5
         for meter in block.meters[:3]:
-            _ring(x, self.HEIGHT / 2, ring_r, 3, meter.percent, meter.level, dim=dim)
+            _ring(x, self.HEIGHT / 2, ring_r, 3, meter.percent * eased(), meter.level, dim=dim)
             x += 2 * ring_r + 3 + gap
 
     def mouseUp_(self, event):
-        if not self.block.active:
-            _close_and_send(self)
+        _switch_in_place(self)
 
 
 class CapacityView(NSView):
@@ -636,6 +638,37 @@ class CapacityView(NSView):
 
 def capacity_view(capacity: menu_model.Capacity) -> CapacityView:
     return CapacityView.alloc().initWithFrame_(NSMakeRect(0, 0, WIDTH, CapacityView.HEIGHT)).setup(capacity)
+
+
+def _spinner(cx, cy, radius=5.0) -> None:
+    """A turning arc, for a row that is switching."""
+    start = -90 + 360 * (Motion.phase % 0.8) / 0.8
+    arc = NSBezierPath.bezierPath()
+    arc.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise_((cx, cy), radius, start, start + 260, False)
+    arc.setLineWidth_(1.6)
+    arc.setLineCapStyle_(1)
+    NSColor.controlAccentColor().setStroke()
+    arc.stroke()
+
+
+def _glow(shape, percent) -> bool:
+    """Breathe a red outline around `shape` from GLOW_FROM%. Returns whether it glows."""
+    if (percent or 0) < GLOW_FROM:
+        return False
+    strength = 0.5 - 0.5 * math.cos(2 * math.pi * Motion.phase / 1.6)
+    tone(menu_model.OUT, 0.25 + 0.5 * strength).setStroke()
+    shape.setLineWidth_(1.5 + strength)
+    shape.stroke()
+    return True
+
+
+def _switch_in_place(view) -> None:
+    """Send a row's switch without closing the menu: the row shows a spinner
+    and the menu closes when the switch is done."""
+    item = view.enclosingMenuItem()
+    if view.block.active or item is None or not item.isEnabled() or not item.action():
+        return
+    NSApp.sendAction_to_from_(item.action(), item.target(), item)
 
 
 RING = 72.0  # the top card's ring
@@ -723,11 +756,7 @@ class HeroCard(NSView):
         shape = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(card, 9, 9)
         NSColor.controlAccentColor().colorWithAlphaComponent_(0.10).setFill()
         shape.fill()
-        if self.glows():
-            strength = 0.5 - 0.5 * math.cos(2 * math.pi * Motion.phase / 1.6)
-            tone(menu_model.OUT, 0.25 + 0.5 * strength).setStroke()
-            shape.setLineWidth_(1.5 + strength)
-            shape.stroke()
+        _glow(shape, block.top_percent)
         right = bounds.size.width - PAD
         _avatar(block, PAD, TOP, AVATAR)
         badge_w = text_width(block.badge, _font(10.5, NSFontWeightSemibold)) + 16
@@ -810,14 +839,7 @@ class OtherRow(NSView):
         spin_w = 0.0
         if self.switching:
             spin_w = 16.0
-            start = -90 + 360 * (Motion.phase % 0.8) / 0.8
-            spinner = NSBezierPath.bezierPath()
-            spinner.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise_(
-                (right - pill_w - 10, self.HEIGHT / 2), 5, start, start + 260, False)
-            spinner.setLineWidth_(1.6)
-            spinner.setLineCapStyle_(1)
-            NSColor.controlAccentColor().setStroke()
-            spinner.stroke()
+            _spinner(right - pill_w - 10, self.HEIGHT / 2)
         figure_w = 32.0
         figure_x = right - pill_w - spin_w - (8 if label else 0) - figure_w
         ring_r = 8.0
@@ -834,12 +856,7 @@ class OtherRow(NSView):
                       _font(11, NSFontWeightSemibold, True), ink, NSTextAlignmentRight)
 
     def mouseUp_(self, event):
-        """Switch without closing the menu: the row shows a spinner, and the
-        menu closes when the switch is done."""
-        item = self.enclosingMenuItem()
-        if self.block.active or item is None or not item.isEnabled() or not item.action():
-            return
-        NSApp.sendAction_to_from_(item.action(), item.target(), item)
+        _switch_in_place(self)
 
 
 def hero_card(block: menu_model.Block) -> HeroCard:

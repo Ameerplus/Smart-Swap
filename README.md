@@ -101,6 +101,8 @@ Pick one in **Settings › Menu style**. Each follows light and dark mode and yo
 | <img src="docs/images/menu-cards-dark.png" width="260" alt="Cards style"> | <img src="docs/images/menu-compact-dark.png" width="260" alt="Compact style"> | <img src="docs/images/menu-rings-dark.png" width="260" alt="Rings style"> |
 | A large card for the active account, a slim row for each other one. | One slim row per account, like the Wi-Fi menu. | Rings for the active account, small rings for the others. |
 
+All three fill in as the menu opens, and a clicked account shows a spinner until Claude Code has moved.
+
 ## First setup
 
 1. **Look for the ⇄ icon** in your menu bar. The account Claude Code is using now is added by itself within a few seconds.

@@ -734,7 +734,7 @@ class Controller(NSObject):
         self.menu_open = False
         menu_views.Motion.progress = 1.0
         for view in self.anim_views:
-            if isinstance(view, menu_views.OtherRow):
+            if hasattr(view, "switching"):
                 view.switching = False
         if self.rebuild_waiting:
             self.rebuild_waiting = False
@@ -761,8 +761,8 @@ class Controller(NSObject):
             if filling:
                 motion.progress = min(1.0, motion.phase / FILL_SECONDS)
             for view in self.anim_views:
-                live = (isinstance(view, menu_views.HeroCard) and view.glows() and not reduce_motion()) or (
-                    isinstance(view, menu_views.OtherRow) and view.switching)
+                live = (hasattr(view, "glows") and view.glows() and not reduce_motion()) or getattr(
+                    view, "switching", False)
                 if filling or live:
                     view.setNeedsDisplay_(True)
                 busy = busy or live
@@ -832,7 +832,7 @@ class Controller(NSObject):
         if any(item.active and item.account.uuid == uuid for item in self.items):
             return
         view = sender.view() if hasattr(sender, "view") else None
-        if isinstance(view, menu_views.OtherRow) and self.menu_open:
+        if hasattr(view, "switching") and self.menu_open:
             view.switching = True  # the menu stays open with a spinner until the switch is done
             self.close_after_switch = True
             self.start_animation()

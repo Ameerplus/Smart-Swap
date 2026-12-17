@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
-    <img src="docs/images/banner-light.png" width="600" alt="Smart-Swap. Every Claude account. One menu bar.">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Ameerplus/Smart-Swap/main/docs/images/banner-dark.png">
+    <img src="https://raw.githubusercontent.com/Ameerplus/Smart-Swap/main/docs/images/banner-light.png" width="600" alt="Smart-Swap. Every Claude account. One menu bar.">
   </picture>
 </p>
 
@@ -16,14 +16,14 @@
   <a href="#install-in-one-line"><b>Install</b></a> ·
   <a href="#what-you-get"><b>Features</b></a> ·
   <a href="#three-looks"><b>Looks</b></a> ·
-  <a href="docs/commands.md"><b>Commands</b></a> ·
+  <a href="https://github.com/Ameerplus/Smart-Swap/blob/main/docs/commands.md"><b>Commands</b></a> ·
   <a href="#how-it-works"><b>How it works</b></a>
 </p>
 
 <h3 align="center">Hit your Claude limit mid-task? Smart-Swap keeps you working.</h3>
 
 <p align="center">
-  <img src="docs/images/demo-auto.gif" width="720" alt="Work's usage climbs to 90%. A chime sounds, and Smart-Swap moves Claude Code to the Personal account by itself, with no click.">
+  <img src="https://raw.githubusercontent.com/Ameerplus/Smart-Swap/main/docs/images/demo-auto.gif" width="720" alt="Work's usage climbs to 90%. A chime sounds, and Smart-Swap moves Claude Code to the Personal account by itself, with no click.">
 </p>
 
 ## Install in one line
@@ -76,7 +76,7 @@ The same at-a-glance usage and one-click switching for **OpenAI Codex** and **Cu
 
 ## It thinks ahead
 
-<img src="docs/images/menu-cards-light.png" width="330" align="right" alt="The Cards menu: all three accounts will last until the weekly reset; Work, the active account, is out in about 32 minutes at this pace with 2 sessions working, 1 waiting and 1 idle; Personal should be used first; Client frees up in 41 minutes.">
+<img src="https://raw.githubusercontent.com/Ameerplus/Smart-Swap/main/docs/images/menu-cards-light.png" width="330" align="right" alt="The Cards menu: all three accounts will last until the weekly reset; Work, the active account, is out in about 32 minutes at this pace with 2 sessions working, 1 waiting and 1 idle; Personal should be used first; Client frees up in 41 minutes.">
 
 - **Knows when you'll run out.** It measures how fast you're using an account and says *At this pace, out in ~32 min*: orange, or red under half an hour.
 - **Adds up all your accounts.** One line says whether they'll last until the weekly reset at this week's pace: *You will make it to the reset, Sat 5pm*, or *Runs out Fri 9pm, before the reset*.
@@ -95,7 +95,7 @@ The same at-a-glance usage and one-click switching for **OpenAI Codex** and **Cu
 Click any account in the menu, and Claude Code moves to it. Open Claude Code windows pick up the switch by themselves.
 
 <p align="center">
-  <img src="docs/images/demo.gif" width="720" alt="An account is almost out at 92%. One click on another account in the Smart-Swap menu, and Claude Code switches to it.">
+  <img src="https://raw.githubusercontent.com/Ameerplus/Smart-Swap/main/docs/images/demo.gif" width="720" alt="An account is almost out at 92%. One click on another account in the Smart-Swap menu, and Claude Code switches to it.">
 </p>
 
 ## Three looks
@@ -104,7 +104,7 @@ Pick one in **Settings › Menu style**. Each follows light and dark mode and yo
 
 | Cards (default) | Compact | Rings |
 |---|---|---|
-| <img src="docs/images/menu-cards-dark.png" width="260" alt="Cards style"> | <img src="docs/images/menu-compact-dark.png" width="260" alt="Compact style"> | <img src="docs/images/menu-rings-dark.png" width="260" alt="Rings style"> |
+| <img src="https://raw.githubusercontent.com/Ameerplus/Smart-Swap/main/docs/images/menu-cards-dark.png" width="260" alt="Cards style"> | <img src="https://raw.githubusercontent.com/Ameerplus/Smart-Swap/main/docs/images/menu-compact-dark.png" width="260" alt="Compact style"> | <img src="https://raw.githubusercontent.com/Ameerplus/Smart-Swap/main/docs/images/menu-rings-dark.png" width="260" alt="Rings style"> |
 | A large card for the active account, a slim row for each other one. | One slim row per account, like the Wi-Fi menu. | Rings for the active account, small rings for the others. |
 
 All three fill in as the menu opens, and a clicked account shows a spinner until Claude Code has moved.
@@ -188,7 +188,7 @@ smartswap alerts on       # turn sound alerts on
 smartswap statusline      # one line for Claude Code's status line
 ```
 
-**[See every command →](docs/commands.md)**
+**[See every command →](https://github.com/Ameerplus/Smart-Swap/blob/main/docs/commands.md)**
 
 ### In Claude Code's status line
 
@@ -294,4 +294,4 @@ The tests never touch the real Keychain, the real home folder or the network. `S
 
 ## License
 
-[MIT](LICENSE). Smart-Swap is not made by or affiliated with Anthropic.
+[MIT](https://github.com/Ameerplus/Smart-Swap/blob/main/LICENSE). Smart-Swap is not made by or affiliated with Anthropic.

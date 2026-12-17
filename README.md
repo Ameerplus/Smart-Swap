@@ -40,7 +40,7 @@ That's all. It installs [uv](https://docs.astral.sh/uv/) if needed, installs Sma
 If you already have uv:
 
 ```sh
-uv tool install git+https://github.com/Ameerplus/Smart-Swap
+uv tool install smartswap
 smartswap menubar start
 ```
 
